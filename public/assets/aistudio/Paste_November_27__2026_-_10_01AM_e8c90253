@@ -1,0 +1,1158 @@
+# PROJECT: SAKINAH OPS
+## Complete Native Android Application Build
+
+Build a complete, functional, production-minded native Android application called SAKINAH OPS.
+
+This is a comprehensive application build, not a design prototype, wireframe, demonstration or mockup.
+
+You are acting as a senior Android software architect, Kotlin developer, database engineer, UX/UI designer, AI integration engineer and quality assurance engineer.
+
+Your responsibility is to design, implement, integrate and test the entire application.
+
+Do not stop after generating the home screen. Implement all specified modules, navigation, database operations, business logic, document generation, AI integration and application settings.
+
+If a particular integration requires external configuration or user authorization, implement the necessary integration points and clearly explain what configuration remains.
+
+# 1. PRODUCT IDENTITY
+
+Parent brand: Sakinah
+
+Technology division: Sakinah Systems
+
+Application name: Sakinah Ops
+
+Application descriptor: Technology Operations Platform
+
+Master brand tagline: Clarity through technology.
+
+Product tagline: Monitor. Diagnose. Resolve. Document.
+
+Arabic brand name: سَكِينَة
+
+The application belongs to the Sakinah Systems technology division.
+
+This is an independent technician operations platform. NXGN Entertainment is its first client, not the application owner or application brand.
+
+The application must be designed to support additional clients in the future without architectural changes.
+
+# 2. PRIMARY OBJECTIVE
+
+Create a private, single-technician mobile application for managing technology operations, equipment inventories, troubleshooting, incidents, service visits, work orders, preventive maintenance, technical documentation and service reporting.
+
+The application is initially being developed for one technician supporting NXGN Entertainment in Edgewater, New Jersey.
+
+The technician works primarily evenings and weekends and normally provides remote support. Physical visits are performed when necessary.
+
+The application must make it easy to:
+
+1. Maintain a complete equipment inventory.
+2. Record equipment health and operational status.
+3. Document reported problems.
+4. Track troubleshooting activities chronologically.
+5. Record suspected and confirmed root causes.
+6. Document repairs and resolutions.
+7. Maintain equipment service history.
+8. Create professional work orders.
+9. Generate and export PDF service reports.
+10. Use Gemini as an AI technical assistant.
+11. Maintain a personal technician journal.
+12. Eventually integrate with automated equipment monitoring systems.
+
+The application must be fast and practical during onsite troubleshooting.
+
+# 3. TECHNOLOGY STACK
+
+Build a native Android application using:
+
+- Kotlin.
+- Jetpack Compose.
+- Material 3.
+- MVVM architecture.
+- Kotlin Coroutines and Flow.
+- Room database for local persistence.
+- Firebase Cloud Firestore for synchronized records.
+- Firebase Authentication with Google Sign-In.
+- Firebase Storage for attachments where supported.
+- Firebase AI Logic for secure Gemini integration.
+- Firebase App Check.
+- Android WorkManager for scheduled tasks.
+- Android Keystore for sensitive local information.
+- Android native PDF generation.
+- Android Camera and Photo Picker.
+- QR code generation and scanning.
+
+Use current stable compatible Android dependencies.
+
+Use a single-activity Compose architecture with modular packages and clearly separated responsibilities.
+
+The application must be offline-first.
+
+Local data must remain available without internet connectivity. Synchronization must occur automatically when connectivity returns.
+
+Implement reliable synchronization and conflict handling. Never silently overwrite a newer record with older information.
+
+# 4. USER ACCESS AND SECURITY
+
+This is a private technician application.
+
+Initial user model:
+
+- One authorized technician.
+- No public registration.
+- No customer accounts.
+- No employee accounts.
+- No subscription functionality.
+- No public-facing access.
+
+Use Google authentication to identify the owner.
+
+Allow the authorized owner account to be configured during setup. Do not hardcode an email address.
+
+Protect Firestore records with security rules restricting access to the authorized owner.
+
+Use Firebase App Check where supported.
+
+Do not expose API keys, private credentials or service account secrets in source code.
+
+Provide an optional application PIN or biometric lock.
+
+Allow the owner to export and back up all application data.
+
+# 5. BRANDING AND DESIGN SYSTEM
+
+Create a premium, polished and consistent visual identity.
+
+## Official colors
+
+Midnight Navy: #101B2B
+
+Deep Slate: #233B55
+
+Signal Azure: #36A9E1
+
+Sand Gold: #D2B477
+
+Pearl: #F8FAFC
+
+Silver Mist: #AAB8C8
+
+## Typography
+
+English: Montserrat or an equivalent modern geometric sans-serif.
+
+Arabic: Tajawal or IBM Plex Sans Arabic.
+
+## Logo
+
+Develop a geometric S monogram using angular interlocking forms.
+
+The design should subtly incorporate Islamic geometric construction principles.
+
+Create a recognizable standalone S symbol.
+
+Create a bilingual wordmark:
+
+سَكِينَة
+
+SAKINAH
+
+SYSTEMS
+
+Ensure proper Arabic text direction, letter connections and rendering.
+
+Use actual text glyphs for the Arabic wordmark rather than attempting to draw Arabic characters using approximate shapes.
+
+Create reusable vector or image assets for:
+
+- Application launcher icon.
+- Splash screen.
+- Navigation branding.
+- About screen.
+- PDF branding.
+
+Use a dark navy interface with slate cards, azure interactive elements and restrained gold highlights.
+
+Support light and dark themes if practical.
+
+The application must feel like a professional technology operations workstation designed for mobile use.
+
+Avoid generic AI-generated dashboards, excessive gradients, unnecessary animations and visual clutter.
+
+# 6. APPLICATION NAVIGATION
+
+Implement five primary bottom navigation destinations:
+
+1. Dashboard
+2. Assets
+3. Incidents
+4. Work Orders
+5. More
+
+The More section must provide access to:
+
+- Clients.
+- Maintenance.
+- AI Assistant.
+- Technician Journal.
+- Reports.
+- Technical Documents.
+- Monitoring.
+- Settings.
+- Backup and Export.
+- About Sakinah Systems.
+
+Use a consistent navigation structure and preserve application state when switching screens.
+
+# 7. DASHBOARD
+
+Create a fully functional operational dashboard.
+
+Display real database-derived information.
+
+Dashboard components:
+
+A. Operational overview:
+- Total registered assets.
+- Operational equipment.
+- Degraded equipment.
+- Offline equipment.
+- Unknown-status equipment.
+- Open incidents.
+- Work orders in progress.
+- Overdue maintenance.
+
+B. Recent activity:
+- Recently created incidents.
+- Recently updated assets.
+- Recent work orders.
+- Latest service activities.
+
+C. Quick actions:
+- Create incident.
+- Register asset.
+- Create work order.
+- Record service visit.
+- Add technician journal entry.
+
+D. Client selector.
+
+E. Monitoring summary.
+
+F. Upcoming maintenance.
+
+Do not use hardcoded numbers or fabricated dashboard statistics.
+
+Show useful empty states when no records exist.
+
+Allow dashboard cards to open the corresponding detailed screen.
+
+# 8. CLIENT MANAGEMENT
+
+Create a client management module.
+
+Client fields:
+
+- Client ID.
+- Business name.
+- Business category.
+- Address.
+- City.
+- State.
+- ZIP code.
+- Country.
+- Primary contact.
+- Contact telephone.
+- Email.
+- Notes.
+- Active/inactive status.
+- Created date.
+- Updated date.
+
+Allow multiple clients.
+
+Each client must have its own:
+
+- Asset inventory.
+- Incident history.
+- Work order history.
+- Maintenance records.
+- Service visits.
+- Reports.
+
+Create the initial client record:
+
+Business: NXGN Entertainment
+
+Location: Edgewater, New Jersey, USA
+
+Business category: Gaming and entertainment.
+
+Do not invent telephone numbers, contacts or other business information.
+
+# 9. ASSET INVENTORY
+
+This is a core module.
+
+Build a comprehensive equipment inventory system.
+
+Each physical asset should have its own unique record.
+
+Asset fields:
+
+- Asset ID.
+- Asset tag.
+- Client ID.
+- Asset name.
+- Asset category.
+- Manufacturer.
+- Model.
+- Serial number.
+- Physical location.
+- Associated system or station.
+- Purchase date.
+- Installation date.
+- Warranty expiry.
+- Operating system.
+- Software version.
+- Firmware version.
+- IP address, if applicable.
+- MAC address, if applicable.
+- Technical specifications.
+- Current status.
+- Operational notes.
+- Photographs.
+- Attached documents.
+- Created date.
+- Last updated date.
+
+Asset categories must include:
+
+- Gaming PCs.
+- Racing simulators.
+- Racing wheels.
+- Pedals.
+- Racing cockpits.
+- VR headsets.
+- VR computers.
+- VR peripherals.
+- 4D interactive movie systems.
+- Laser tag equipment.
+- Network equipment.
+- Displays.
+- Audio equipment.
+- Controllers.
+- Other equipment.
+
+Asset status:
+
+- Operational.
+- Degraded.
+- Offline.
+- Under Maintenance.
+- Retired.
+- Unknown.
+
+Features:
+
+- Add, edit and archive assets.
+- Search by asset ID, name, serial number or manufacturer.
+- Filter by client, category and status.
+- View asset photographs.
+- Generate QR codes.
+- Scan QR codes to open asset records.
+- Display complete incident and work order history.
+- Display previous maintenance.
+- Display equipment notes.
+
+Allow multiple components to be associated with a larger system or station.
+
+For example, a simulator station can contain a gaming PC, racing wheel, pedals, display and other peripherals.
+
+Do not create fictional serial numbers or invent asset details.
+
+# 10. INCIDENT MANAGEMENT
+
+Build a complete incident management system.
+
+Each incident receives a unique identifier:
+
+INC-0001
+
+Incident fields:
+
+- Incident ID.
+- Client.
+- Affected asset.
+- Incident title.
+- Problem description.
+- Reported by.
+- Reported date and time.
+- Detection date and time.
+- Severity.
+- Customer impact.
+- Symptoms.
+- Diagnostic findings.
+- Suspected cause.
+- Confirmed root cause.
+- Root-cause confidence.
+- Resolution.
+- Recovery timestamp.
+- Incident status.
+- Related work orders.
+- Attachments.
+- Closure notes.
+
+Severity:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+
+Incident status:
+
+- New.
+- Investigating.
+- Monitoring.
+- Resolved.
+- Closed.
+
+Maintain a chronological incident timeline.
+
+Every meaningful status change must be recorded.
+
+Record:
+
+- Who performed the action.
+- Previous status.
+- New status.
+- Timestamp.
+- Associated notes.
+
+Keep suspected causes separate from confirmed root causes.
+
+Never automatically close incidents.
+
+Allow multiple work orders to be associated with one incident.
+
+Allow a work order to exist independently without an incident.
+
+# 11. WORK ORDER MANAGEMENT
+
+Build a professional field service work order module.
+
+Automatically generate identifiers:
+
+WO-0001
+
+Work order fields:
+
+- Work order ID.
+- Client.
+- Related incident.
+- Affected asset.
+- Work order title.
+- Work description.
+- Reported problem.
+- Priority.
+- Assigned technician.
+- Service type.
+- Work status.
+- Start date and time.
+- End date and time.
+- Total labor duration.
+- Diagnostic activities.
+- Actions performed.
+- Parts used.
+- Test results.
+- Final resolution.
+- Outstanding recommendations.
+- Internal notes.
+- Client-facing notes.
+- Photographs.
+- Attachments.
+- Completion timestamp.
+
+Work order statuses:
+
+- Draft.
+- Scheduled.
+- In Progress.
+- On Hold.
+- Completed.
+- Cancelled.
+
+Service types:
+
+- Remote Support.
+- Onsite Support.
+- Preventive Maintenance.
+- Equipment Installation.
+- Equipment Inspection.
+- Troubleshooting.
+- Repair.
+- Configuration.
+- Other.
+
+Allow a single work order to contain multiple chronological work activities.
+
+Provide start, pause, resume and stop time tracking.
+
+Do not fabricate labor time.
+
+Allow saving work orders as drafts.
+
+Require technician confirmation before completing a work order.
+
+# 12. WORK ACTIVITY LOGGING
+
+Implement a dedicated activity timeline.
+
+Each activity must include:
+
+- Activity ID.
+- Work order ID.
+- Asset ID.
+- Activity category.
+- Description.
+- Timestamp.
+- Duration.
+- Technician observation.
+- Result.
+- Attachment references.
+
+Activity categories:
+
+- Inspection.
+- Diagnostic Test.
+- Hardware Adjustment.
+- Software Configuration.
+- Cable Replacement.
+- Component Replacement.
+- Recalibration.
+- Firmware Update.
+- Cleaning.
+- Testing.
+- Verification.
+- Other.
+
+Allow activities to be entered individually throughout a service visit.
+
+Do not force the technician to complete the entire work order in one session.
+
+# 13. TECHNICIAN JOURNAL
+
+Create a separate Technician Journal.
+
+This is the technician's personal chronological work record.
+
+It must capture:
+
+- Visit date.
+- Client.
+- Visit type.
+- Arrival time.
+- Departure time.
+- Total time onsite.
+- General activities.
+- Equipment inspected.
+- Incidents investigated.
+- Work orders completed.
+- Observations.
+- Follow-up requirements.
+- Photographs.
+
+Allow journal entries without creating an incident or work order.
+
+Provide chronological search and filtering.
+
+Generate monthly journal summaries.
+
+# 14. EQUIPMENT MONITORING
+
+Create a dedicated Monitoring module.
+
+The initial version must support manual status tracking and future automated monitoring integrations.
+
+Do not pretend that an Android application can directly monitor the availability of remote gaming PCs or VR systems without an installed monitoring agent or integration.
+
+Monitoring records should support:
+
+- Asset.
+- Monitoring source.
+- Last reported status.
+- Last heartbeat.
+- Last successful check.
+- Response time.
+- CPU utilization.
+- Memory utilization.
+- Disk utilization.
+- Network connectivity.
+- Application availability.
+- Error information.
+- Alert severity.
+- Alert timestamp.
+
+Monitoring status:
+
+- Healthy.
+- Warning.
+- Critical.
+- Offline.
+- Unknown.
+
+Create an architecture that can later accept monitoring events through a secure API or Firebase integration.
+
+Prepare integration points for:
+
+- Zabbix.
+- Windows monitoring agents.
+- Network monitoring.
+- Remote monitoring platforms.
+- Application health checks.
+
+Allow manually recorded monitoring checks.
+
+When no automated monitoring integration is configured, clearly label the monitoring source as Manual.
+
+Provide a monitoring event history.
+
+Support alert acknowledgement and incident creation from an alert.
+
+Do not claim automatic live monitoring is active until a real monitoring source has been configured and verified.
+
+# 15. PREVENTIVE MAINTENANCE
+
+Build a preventive maintenance module.
+
+Allow recurring maintenance schedules per asset.
+
+Maintenance fields:
+
+- Maintenance ID.
+- Asset.
+- Client.
+- Maintenance type.
+- Description.
+- Frequency.
+- Last completed date.
+- Next due date.
+- Checklist.
+- Technician notes.
+- Completion status.
+
+Maintenance frequencies:
+
+- Weekly.
+- Monthly.
+- Quarterly.
+- Semiannual.
+- Annual.
+- Custom.
+
+Provide:
+
+- Upcoming maintenance.
+- Overdue maintenance.
+- Completed maintenance.
+- Maintenance history.
+
+Allow maintenance activities to create work orders.
+
+Never mark physical work complete merely because a scheduled reminder was dismissed.
+
+# 16. TECHNICAL DOCUMENT LIBRARY
+
+Create a technical document repository.
+
+Allow the technician to attach and organize:
+
+- Manufacturer manuals.
+- Manufacturer support emails.
+- Troubleshooting instructions.
+- Warranty documents.
+- Technical specifications.
+- Configuration guides.
+- Firmware information.
+- Photographs.
+- Screenshots.
+- PDF documents.
+
+Allow documents to be associated with clients, assets, incidents and work orders.
+
+Include searchable document titles, descriptions, manufacturers and document categories.
+
+Preserve original documents.
+
+# 17. GEMINI AI TECHNICIAN ASSISTANT
+
+Integrate Gemini using Firebase AI Logic and appropriate App Check protection.
+
+The AI assistant must understand the application's records and act as a technical troubleshooting and documentation partner.
+
+Provide the following capabilities.
+
+A. Technical troubleshooting:
+
+Input:
+- Equipment manufacturer.
+- Model.
+- Problem description.
+- Symptoms.
+- Existing diagnostic findings.
+- Available manufacturer documentation.
+
+Output:
+- Potential causes.
+- Recommended diagnostic sequence.
+- Tools required.
+- Expected observations.
+- Possible corrective actions.
+- Verification steps.
+
+B. Manufacturer support analysis:
+
+Allow the technician to attach support emails and manuals.
+
+Gemini should summarize the instructions and turn them into practical troubleshooting steps.
+
+C. Technician note improvement:
+
+Convert rough technician notes into clear professional documentation.
+
+Preserve the original meaning and do not invent actions.
+
+D. Incident analysis:
+
+Review historical incidents and identify recurring symptoms or potential patterns.
+
+E. Root-cause assistance:
+
+Suggest possible causes but never automatically designate a suspected cause as confirmed.
+
+F. Work order generation:
+
+Draft professional summaries from actual recorded activities.
+
+G. Monthly reporting:
+
+Generate a monthly client service report from actual database records.
+
+H. Natural language application queries:
+
+Examples:
+
+"Show me all open NXGN incidents."
+
+"What equipment has had recurring issues?"
+
+"Show the last three work orders for SIM-001."
+
+"Prepare a monthly service summary."
+
+"Help troubleshoot the Heusinkveld Ultimate+ throttle pedal."
+
+AI SAFETY:
+
+- Never fabricate a diagnostic result.
+- Never invent a repair.
+- Never invent a timestamp.
+- Never invent a confirmed root cause.
+- Distinguish documented facts from assumptions.
+- Reference the relevant asset, incident or document when possible.
+- Do not automatically modify or close records.
+- Require user approval before saving AI-generated content.
+- Do not claim to have physically tested equipment.
+- Identify when manufacturer documentation is unavailable.
+- Preserve the technician's original notes.
+
+Include an AI conversation history.
+
+Allow the technician to attach an AI response to an incident or work order.
+
+If AI connectivity is unavailable, all other application functions must continue working.
+
+# 18. PDF DOCUMENT GENERATION
+
+Create a professional PDF generation engine.
+
+This is a major application requirement.
+
+Generate the following documents:
+
+1. Work Order Report.
+2. Incident Report.
+3. Equipment Inspection Report.
+4. Asset Service History.
+5. Preventive Maintenance Report.
+6. Technician Visit Report.
+7. Monthly Client Service Report.
+
+## Work order PDF layout
+
+Header:
+- Sakinah Systems identity.
+- Sakinah Ops product name.
+- Work order number.
+- Document generation date.
+
+Client information:
+- Client name.
+- Location.
+- Contact details where available.
+
+Equipment:
+- Asset ID.
+- Asset name.
+- Manufacturer.
+- Model.
+- Serial number where available.
+
+Service information:
+- Reported issue.
+- Diagnostic findings.
+- Chronological activities.
+- Actions performed.
+- Parts used.
+- Labor duration.
+- Verification results.
+- Final disposition.
+- Outstanding recommendations.
+
+Footer:
+- Technician information.
+- Completion date.
+- Page number.
+- Sakinah tagline.
+
+PDF design:
+- White or pearl background.
+- Navy headings.
+- Azure accents.
+- Subtle gold divider lines.
+- Professional typography.
+- Readable tables.
+- Consistent margins.
+
+Provide a PDF preview before exporting.
+
+Support saving and sharing using Android's native share functionality.
+
+Separate internal technician notes from client-facing documentation.
+
+# 19. REPORTING AND ANALYTICS
+
+Create a reporting module.
+
+Support:
+
+- Incident volume by month.
+- Incident severity distribution.
+- Asset failure history.
+- Repeat incidents.
+- Work orders completed.
+- Average resolution time based on valid timestamps.
+- Preventive maintenance compliance.
+- Time spent per client.
+- Time spent per asset.
+- Outstanding work.
+- Equipment reliability trends.
+
+All statistics must be calculated from actual records.
+
+Do not display misleading metrics when insufficient historical data exists.
+
+Allow filtering by client, asset, category and date range.
+
+Generate monthly PDF reports.
+
+# 20. DATA EXPORT AND BACKUP
+
+Provide complete data portability.
+
+Supported exports:
+
+CSV:
+- Assets.
+- Incidents.
+- Work orders.
+- Maintenance.
+- Activity logs.
+
+JSON:
+- Complete structured application data.
+
+ZIP:
+- Database backup.
+- JSON records.
+- CSV exports.
+- Attachments.
+- Supporting documents.
+
+Implement:
+
+- Backup creation.
+- Backup validation.
+- Restore preview.
+- Restore confirmation.
+- Duplicate detection.
+- Backup timestamps.
+
+Never silently overwrite existing records during restore.
+
+# 21. SETTINGS
+
+Provide application settings for:
+
+- Technician name.
+- Business/contact information.
+- Logo.
+- Signature.
+- Default client.
+- Time zone.
+- Date format.
+- Theme.
+- Notification preferences.
+- AI preferences.
+- Cloud synchronization.
+- Security settings.
+- Backup.
+- Export.
+- Application version.
+- About Sakinah Systems.
+
+Default time zone: America/New_York.
+
+Store timestamps consistently and display them in the user's local time zone.
+
+# 22. DATABASE ARCHITECTURE
+
+Implement persistent Room entities and corresponding Firestore data structures.
+
+Required entities:
+
+Client
+Asset
+AssetRelationship
+Incident
+IncidentTimeline
+WorkOrder
+WorkOrderActivity
+ServiceVisit
+TechnicianJournal
+MaintenanceSchedule
+MaintenanceRecord
+MonitoringSource
+MonitoringEvent
+MonitoringMetric
+Attachment
+TechnicalDocument
+AIConversation
+AIMessage
+AppSettings
+SyncMetadata
+
+Use UUID primary keys.
+
+Use automatically generated readable identifiers.
+
+Examples:
+
+CLIENT-0001
+ASSET-0001
+INC-0001
+WO-0001
+MAINT-0001
+VISIT-0001
+
+Every record should contain appropriate:
+
+- Created timestamp.
+- Updated timestamp.
+- Client relationship.
+- Status.
+- Archive indicator.
+- Synchronization state.
+
+Implement indexes, foreign-key relationships, validation and database migrations.
+
+Maintain record integrity.
+
+Historical service records must remain available when an asset is retired.
+
+Implement a reliable offline synchronization strategy between Room and Firestore.
+
+Use explicit conflict handling and preserve the latest valid record.
+
+# 23. NOTIFICATIONS
+
+Support local notifications for:
+
+- New incidents.
+- Critical monitoring events when a real source is connected.
+- Upcoming maintenance.
+- Overdue maintenance.
+- Work order reminders.
+- Follow-up activities.
+- Synchronization failures.
+
+Allow notification preferences to be configured.
+
+Do not generate notifications from fabricated monitoring events.
+
+# 24. INITIAL NXGN WORKSPACE
+
+Create an initial NXGN client workspace.
+
+Known business context:
+
+- Business: NXGN Entertainment.
+- Location: Edgewater, New Jersey.
+- Four gaming PCs used for simulator racing.
+- Racing simulator equipment and peripherals.
+- Multiple VR gaming experiences.
+- A 4D interactive movie experience.
+- Laser tag equipment.
+
+Create appropriate asset categories and inventory entry screens for these equipment groups.
+
+Do not invent individual asset names, serial numbers, manufacturers, models, IP addresses or exact equipment quantities where unknown.
+
+The technician will populate the verified inventory during physical inspections.
+
+Include an optional draft incident for a Heusinkveld Ultimate+ pedal investigation.
+
+The technician has received manufacturer support instructions mentioning:
+
+- Testing the throttle pedal in the clutch port.
+- Recalibration.
+- Checking the load cell spring.
+- Avoiding USB hubs.
+- Testing a different USB Type-A to Type-B cable.
+- Checking for rapid fluctuations or constant 100% load-cell input.
+
+These are manufacturer-provided troubleshooting suggestions, not confirmed findings.
+
+Allow the technician to attach the original manufacturer support email.
+
+Do not assume the fault has been resolved.
+
+# 25. MOBILE USER EXPERIENCE
+
+This application is designed primarily for Android phones.
+
+Optimize for:
+
+- One-handed use.
+- Fast record creation.
+- Easy navigation.
+- Readable typography.
+- Large touch targets.
+- Camera access.
+- Quick note entry.
+- Onsite troubleshooting.
+- Offline operation.
+
+Use responsive Compose layouts for different Android phone sizes.
+
+Do not prioritize tablet or desktop interfaces.
+
+The dashboard should open quickly.
+
+Minimize the number of taps required to create an incident or work order.
+
+Provide searchable dropdowns for selecting assets and clients.
+
+Support automatic draft saving.
+
+Use confirmation dialogs for destructive operations.
+
+# 26. APPLICATION TESTING
+
+Implement and test the complete application.
+
+Required acceptance test:
+
+1. Authenticate as the authorized technician.
+2. Open the NXGN client workspace.
+3. Create an asset.
+4. Add manufacturer, model and serial number.
+5. Create an incident associated with that asset.
+6. Add diagnostic notes.
+7. Attach a photograph.
+8. Create a work order linked to the incident.
+9. Add multiple chronological work activities.
+10. Record the actual findings.
+11. Record suspected or confirmed cause appropriately.
+12. Document the repair or outstanding issue.
+13. Record verification results.
+14. Complete the work order.
+15. Generate a professional PDF.
+16. Share the PDF.
+17. Reopen the asset.
+18. View its incident and service history.
+19. Disable internet connectivity.
+20. Verify that locally stored records remain accessible.
+21. Restore connectivity.
+22. Verify successful synchronization.
+
+Also test:
+
+- Empty database states.
+- Missing fields.
+- Invalid data.
+- Duplicate submissions.
+- Interrupted synchronization.
+- Application restart.
+- Attachment handling.
+- PDF generation.
+- AI service unavailability.
+- Database migration.
+
+Fix discovered errors before declaring the application complete.
+
+# 27. DEVELOPMENT EXECUTION
+
+Build the entire application in this project.
+
+Do not respond with another architecture proposal instead of implementation.
+
+Do not stop after creating a navigation skeleton.
+
+Do not leave placeholder screens for required modules.
+
+Do not create buttons that have no functionality.
+
+Do not use fictional dashboard data.
+
+Do not replace the requested native Android implementation with a web application.
+
+Implement the database, UI, repositories, services, navigation, integrations and document generation.
+
+Use reusable components and maintain a consistent design system.
+
+Provision Firebase services when requested and supported by the environment. Explain any required user authorization or configuration.
+
+Use secure integration patterns for Gemini.
+
+Build and run the application in the Android emulator.
+
+Resolve compilation errors and runtime crashes.
+
+Test the main workflows before completing the build.
+
+If a capability cannot be fully implemented because of platform or configuration limitations, implement the supported parts, clearly identify the limitation and do not pretend the feature works.
+
+# 28. FINAL ACCEPTANCE CRITERIA
+
+The finished application must be a working native Android technician operations platform.
+
+A technician must be able to manage clients, register equipment, document incidents, track troubleshooting, create work orders, maintain service histories, generate PDFs, consult Gemini and work offline.
+
+The application must be branded as Sakinah Ops under Sakinah Systems.
+
+The application must be useful for the first NXGN service visit and scalable enough to support future clients.
+
+The final result should feel like a polished professional product rather than an AI-generated collection of screens.
+
+Begin implementation immediately. Build the complete application, verify the major workflows and provide a summary of implemented features, Firebase configuration requirements, remaining limitations and testing results.

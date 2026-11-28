@@ -1,0 +1,10 @@
+{
+  "name": "Sakinah Ops",
+  "description": "Sakinah Systems Technology Operations Platform — offline-first field technician app for equipment inventory, troubleshooting, incidents, work orders, and trending.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

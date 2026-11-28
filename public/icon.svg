@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="96" fill="#091819"/>
+  <g stroke="#E4E2D8" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- Upright 4-fold pointed rosette -->
+    <path d="M256 54 C308 118 358 172 458 256 C358 340 308 394 256 458 C204 394 154 340 54 256 C154 172 204 118 256 54 Z"/>
+    <!-- 45-deg rotated 4-fold pointed rosette -->
+    <path d="M114 114 C194 124 268 124 398 114 C388 194 388 268 398 398 C318 388 244 388 114 398 C124 318 124 244 114 114 Z"/>
+    <!-- Inner interlocking octagon & diamond web -->
+    <path d="M256 122 L390 256 L256 390 L122 256 Z"/>
+    <path d="M162 162 L350 162 L350 350 L162 350 Z"/>
+    <!-- Top and bottom inner chevron accents -->
+    <path d="M240 168 L256 184 L272 168"/>
+    <path d="M240 344 L256 328 L272 344"/>
+    <!-- Left and right diamond eyelets -->
+    <path d="M138 256 L156 238 L174 256 L156 274 Z" fill="#091819"/>
+    <path d="M338 256 L356 238 L374 256 L356 274 Z" fill="#091819"/>
+  </g>
+  <!-- Dark knockout halo for interlocking S -->
+  <path
+    d="M300 172 L256 126 L194 184 C174 206 178 238 214 252 L298 284 C334 298 338 330 318 352 L256 386 L212 340"
+    stroke="#091819"
+    stroke-width="34"
+    stroke-linecap="butt"
+    stroke-linejoin="round"
+    fill="none"
+  />
+  <!-- Burnished Gold interlocking S monogram -->
+  <path
+    d="M300 172 L256 126 L194 184 C174 206 178 238 214 252 L298 284 C334 298 338 330 318 352 L256 386 L212 340"
+    stroke="#D8A842"
+    stroke-width="20"
+    stroke-linecap="butt"
+    stroke-linejoin="round"
+    fill="none"
+  />
+</svg>
