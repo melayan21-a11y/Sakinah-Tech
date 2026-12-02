@@ -15,9 +15,10 @@ export const SakinahMark: React.FC<SakinahMarkProps> = ({size = 36, className = 
     className={className}
     aria-hidden="true"
   >
-    <rect width="512" height="512" rx="96" fill="#091819" />
+    <rect width="512" height="512" rx="96" fill="var(--app-surface, #091819)" />
     <g
-      stroke="#E4E2D8"
+      stroke="var(--app-text, #E4E2D8)"
+      strokeOpacity="0.82"
       strokeWidth="18"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -29,12 +30,12 @@ export const SakinahMark: React.FC<SakinahMarkProps> = ({size = 36, className = 
       <path d="M162 162 L350 162 L350 350 L162 350 Z" />
       <path d="M240 168 L256 184 L272 168" />
       <path d="M240 344 L256 328 L272 344" />
-      <path d="M138 256 L156 238 L174 256 L156 274 Z" fill="#091819" />
-      <path d="M338 256 L356 238 L374 256 L356 274 Z" fill="#091819" />
+      <path d="M138 256 L156 238 L174 256 L156 274 Z" fill="var(--app-surface, #091819)" />
+      <path d="M338 256 L356 238 L374 256 L356 274 Z" fill="var(--app-surface, #091819)" />
     </g>
     <path
       d="M300 172 L256 126 L194 184 C174 206 178 238 214 252 L298 284 C334 298 338 330 318 352 L256 386 L212 340"
-      stroke="#091819"
+      stroke="var(--app-surface, #091819)"
       strokeWidth="34"
       strokeLinecap="butt"
       strokeLinejoin="round"
@@ -42,7 +43,7 @@ export const SakinahMark: React.FC<SakinahMarkProps> = ({size = 36, className = 
     />
     <path
       d="M300 172 L256 126 L194 184 C174 206 178 238 214 252 L298 284 C334 298 338 330 318 352 L256 386 L212 340"
-      stroke="#D8A842"
+      stroke="var(--app-accent, #D8A842)"
       strokeWidth="20"
       strokeLinecap="butt"
       strokeLinejoin="round"
@@ -62,32 +63,35 @@ export const SakinahWordmark: React.FC<SakinahWordmarkProps> = ({
   showSubtext = true,
   size = 'md',
 }) => {
-  const iconSize = size === 'lg' ? 56 : size === 'sm' ? 32 : 40;
+  const iconSize = size === 'lg' ? 54 : size === 'sm' ? 32 : 38;
   return (
     <div className="flex items-center gap-3">
-      <SakinahMark size={iconSize} className="shrink-0 shadow-sm ring-1 ring-[#E4E2D8]/15 rounded-xl" />
+      <SakinahMark
+        size={iconSize}
+        className="shrink-0 shadow-sm ring-1 ring-app-border rounded-[10px]"
+      />
       <div className="flex flex-col leading-none">
         {showArabic && (
           <span
             dir="rtl"
             lang="ar"
-            className={`font-arabic font-semibold tracking-normal text-[#D8A842] ${
-              size === 'lg' ? 'text-xl mb-1' : size === 'sm' ? 'text-xs mb-0.5' : 'text-sm mb-0.5'
+            className={`font-arabic font-semibold tracking-normal text-app-accent-text ${
+              size === 'lg' ? 'text-lg mb-1' : size === 'sm' ? 'text-[11px] mb-0.5' : 'text-xs mb-0.5'
             }`}
           >
             سَكِينَة
           </span>
         )}
         <span
-          className={`font-bold tracking-tight text-[#091819] dark:text-[#ECEAE2] ${
-            size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-sm' : 'text-base'
+          className={`font-display font-bold tracking-[-0.025em] text-app-text ${
+            size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-sm' : 'text-[15px]'
           }`}
         >
-          SAKINAH <span className="font-medium text-[#526568] dark:text-[#9EB0B3]">OPS</span>
+          SAKINAH <span className="font-medium text-app-soft tracking-normal">OPS</span>
         </span>
         {showSubtext && (
-          <span className="text-[11px] text-[#64787B] dark:text-[#8BA0A3] mt-0.5">
-            Sakinah Systems
+          <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-app-soft mt-1">
+            Field Telemetry
           </span>
         )}
       </div>

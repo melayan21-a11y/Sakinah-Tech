@@ -20,7 +20,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({status}) => {
     case 'Closed':
     case 'Healthy':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-tight text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span>{status}</span>
         </span>
@@ -32,7 +32,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({status}) => {
     case 'High':
     case 'Due Soon':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D8A842]">
+        <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-tight text-amber-700 dark:text-amber-400 whitespace-nowrap">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           <span>{status}</span>
         </span>
@@ -42,7 +42,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({status}) => {
     case 'Overdue':
     case 'Cancelled':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+        <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-tight text-rose-700 dark:text-rose-400 whitespace-nowrap">
           <XCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{status}</span>
         </span>
@@ -52,7 +52,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({status}) => {
     case 'New':
     case 'Medium':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#36A9E1]">
+        <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-tight text-app-info whitespace-nowrap">
           {status === 'Under Maintenance' ? (
             <Wrench className="w-3.5 h-3.5 shrink-0" />
           ) : (
@@ -63,7 +63,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({status}) => {
       );
     default:
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64787B] dark:text-[#9EB0B3]">
+        <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-tight text-app-soft whitespace-nowrap">
           <HelpCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{status}</span>
         </span>

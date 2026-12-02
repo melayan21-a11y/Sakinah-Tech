@@ -1,0 +1,672 @@
+{
+  "entities": {
+    "UserWorkspaceProfile": {
+      "title": "UserWorkspaceProfile",
+      "description": "Authenticated technician profile and sync metadata isolated to the workspace owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "object"
+        }
+      },
+      "required": ["uid", "ownerId", "createdAt", "updatedAt"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Client site workspace record synced per authenticated technician.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "businessCategory": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 400 },
+        "city": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 120 },
+        "zipCode": { "type": "string", "maxLength": 32 },
+        "country": { "type": "string", "maxLength": 120 },
+        "primaryContact": { "type": "string", "maxLength": 200 },
+        "contactPhone": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 320 },
+        "notes": { "type": "string", "maxLength": 10000 },
+        "active": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "businessName",
+        "active",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StationRecord": {
+      "title": "StationRecord",
+      "description": "Physical station or system group within a client venue.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "zone": { "type": "string", "maxLength": 200 },
+        "stationType": { "type": "string", "maxLength": 200 },
+        "powerNetworkNotes": { "type": "string", "maxLength": 5000 },
+        "notes": { "type": "string", "maxLength": 15000 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "clientId",
+        "name",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssetModelRecord": {
+      "title": "AssetModelRecord",
+      "description": "Reusable hardware model template with shared specs, category, OS, and troubleshooting steps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 80 },
+        "manufacturer": { "type": "string", "maxLength": 200 },
+        "model": { "type": "string", "maxLength": 200 },
+        "operatingSystem": { "type": "string", "maxLength": 200 },
+        "specs": { "type": "string", "maxLength": 15000 },
+        "troubleshootingGuide": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "name",
+        "category",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssetRecord": {
+      "title": "AssetRecord",
+      "description": "Physical hardware asset with specs, status, photos, station link, hardware model link, and troubleshooting guide steps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "assetTag": { "type": "string", "maxLength": 120 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 80 },
+        "manufacturer": { "type": "string", "maxLength": 200 },
+        "model": { "type": "string", "maxLength": 200 },
+        "serialNumber": { "type": "string", "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 240 },
+        "stationName": { "type": "string", "maxLength": 200 },
+        "stationId": { "type": "string", "maxLength": 128 },
+        "modelId": { "type": "string", "maxLength": 128 },
+        "parentAssetId": { "type": "string", "maxLength": 128 },
+        "purchaseDate": { "type": "string", "maxLength": 40 },
+        "installDate": { "type": "string", "maxLength": 40 },
+        "warrantyExpiry": { "type": "string", "maxLength": 40 },
+        "operatingSystem": { "type": "string", "maxLength": 200 },
+        "softwareVersion": { "type": "string", "maxLength": 200 },
+        "firmwareVersion": { "type": "string", "maxLength": 200 },
+        "ipAddress": { "type": "string", "maxLength": 100 },
+        "macAddress": { "type": "string", "maxLength": 100 },
+        "specs": { "type": "string", "maxLength": 15000 },
+        "status": {
+          "type": "string",
+          "enum": ["Operational", "Degraded", "Offline", "Under Maintenance", "Retired", "Unknown"]
+        },
+        "notes": { "type": "string", "maxLength": 15000 },
+        "photos": { "type": "array" },
+        "troubleshootingGuide": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "clientId",
+        "name",
+        "category",
+        "status",
+        "photos",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IncidentRecord": {
+      "title": "IncidentRecord",
+      "description": "Field issue / incident record with symptoms, checklist steps, timeline, and attachments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 15000 },
+        "reportedBy": { "type": "string", "maxLength": 200 },
+        "reportedAt": { "type": "string", "maxLength": 64 },
+        "detectedAt": { "type": "string", "maxLength": 64 },
+        "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "customerImpact": { "type": "string", "maxLength": 5000 },
+        "symptoms": { "type": "string", "maxLength": 15000 },
+        "diagnosticFindings": { "type": "string", "maxLength": 15000 },
+        "suspectedCause": { "type": "string", "maxLength": 15000 },
+        "confirmedRootCause": { "type": "string", "maxLength": 15000 },
+        "rootCauseConfidence": {
+          "type": "string",
+          "enum": ["Unverified", "Suspected", "Likely", "Confirmed"]
+        },
+        "resolution": { "type": "string", "maxLength": 15000 },
+        "recoveredAt": { "type": "string", "maxLength": 64 },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Investigating", "Monitoring", "Resolved", "Closed"]
+        },
+        "closureNotes": { "type": "string", "maxLength": 10000 },
+        "checklist": { "type": "array" },
+        "timeline": { "type": "array" },
+        "attachments": { "type": "array" },
+        "isDraftDiscovery": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "clientId",
+        "assetId",
+        "title",
+        "severity",
+        "rootCauseConfidence",
+        "status",
+        "checklist",
+        "timeline",
+        "attachments",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkOrderRecord": {
+      "title": "WorkOrderRecord",
+      "description": "Technician work order with multi-issue links, tasks, timer state, and activity log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "incidentId": { "type": "string", "maxLength": 128 },
+        "incidentIds": { "type": "array" },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 15000 },
+        "reportedProblem": { "type": "string", "maxLength": 15000 },
+        "priority": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "assignedTechnician": { "type": "string", "maxLength": 200 },
+        "serviceType": { "type": "string", "maxLength": 80 },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Scheduled", "In Progress", "On Hold", "Completed", "Cancelled"]
+        },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "endedAt": { "type": "string", "maxLength": 64 },
+        "timerRunningSince": { "type": "string", "maxLength": 64 },
+        "accumulatedSeconds": { "type": "number" },
+        "diagnosticActivitiesSummary": { "type": "string", "maxLength": 15000 },
+        "actionsPerformed": { "type": "string", "maxLength": 15000 },
+        "partsUsed": { "type": "string", "maxLength": 10000 },
+        "testResults": { "type": "string", "maxLength": 15000 },
+        "finalResolution": { "type": "string", "maxLength": 15000 },
+        "outstandingRecommendations": { "type": "string", "maxLength": 10000 },
+        "internalNotes": { "type": "string", "maxLength": 15000 },
+        "clientFacingNotes": { "type": "string", "maxLength": 15000 },
+        "tasks": { "type": "array" },
+        "activities": { "type": "array" },
+        "attachments": { "type": "array" },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "clientId",
+        "incidentId",
+        "assetId",
+        "title",
+        "priority",
+        "serviceType",
+        "status",
+        "accumulatedSeconds",
+        "activities",
+        "attachments",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JournalEntryRecord": {
+      "title": "JournalEntryRecord",
+      "description": "Technician onsite journal entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "visitDate": { "type": "string", "maxLength": 40 },
+        "visitType": {
+          "type": "string",
+          "enum": ["Onsite Discovery", "Onsite Support", "Remote Review", "Inspection"]
+        },
+        "arrivalTime": { "type": "string", "maxLength": 32 },
+        "departureTime": { "type": "string", "maxLength": 32 },
+        "totalOnsiteMinutes": { "type": "number" },
+        "generalActivities": { "type": "string", "maxLength": 15000 },
+        "equipmentInspected": { "type": "array" },
+        "incidentsInvestigated": { "type": "array" },
+        "workOrdersCompleted": { "type": "array" },
+        "observations": { "type": "string", "maxLength": 15000 },
+        "followUpRequirements": { "type": "string", "maxLength": 10000 },
+        "photos": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "clientId",
+        "visitDate",
+        "visitType",
+        "generalActivities",
+        "equipmentInspected",
+        "incidentsInvestigated",
+        "workOrdersCompleted",
+        "photos",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaintenanceScheduleRecord": {
+      "title": "MaintenanceScheduleRecord",
+      "description": "Preventive maintenance schedule record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "maintenanceType": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 10000 },
+        "frequency": {
+          "type": "string",
+          "enum": ["Weekly", "Monthly", "Quarterly", "Semiannual", "Annual", "Custom"]
+        },
+        "customDays": { "type": "number" },
+        "lastCompletedDate": { "type": "string", "maxLength": 40 },
+        "nextDueDate": { "type": "string", "maxLength": 40 },
+        "checklist": { "type": "array" },
+        "technicianNotes": { "type": "string", "maxLength": 10000 },
+        "status": { "type": "string", "enum": ["Scheduled", "Completed", "Paused"] },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "clientId",
+        "assetId",
+        "maintenanceType",
+        "frequency",
+        "checklist",
+        "status",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TechnicalDocumentRecord": {
+      "title": "TechnicalDocumentRecord",
+      "description": "Technical manual, support email, or troubleshooting reference document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "readableId": { "type": "string", "maxLength": 32 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "incidentId": { "type": "string", "maxLength": 128 },
+        "workOrderId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "category": { "type": "string", "maxLength": 80 },
+        "manufacturer": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "contentText": { "type": "string", "maxLength": 50000 },
+        "sourceUrl": { "type": "string", "maxLength": 2048 },
+        "attachment": { "type": "object" },
+        "isUnverifiedReference": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "readableId",
+        "clientId",
+        "assetId",
+        "incidentId",
+        "workOrderId",
+        "title",
+        "category",
+        "contentText",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AIConversationRecord": {
+      "title": "AIConversationRecord",
+      "description": "Synced AI technician conversation thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "clientId",
+        "messages",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppSettingsRecord": {
+      "title": "AppSettingsRecord",
+      "description": "User workspace preferences and defaults.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "technicianName": { "type": "string", "maxLength": 200 },
+        "businessName": { "type": "string", "maxLength": 200 },
+        "contactEmail": { "type": "string", "maxLength": 320 },
+        "contactPhone": { "type": "string", "maxLength": 64 },
+        "defaultClientId": { "type": "string", "maxLength": 128 },
+        "timeZone": { "type": "string", "maxLength": 100 },
+        "dateFormat": { "type": "string", "enum": ["MM/DD/YYYY", "YYYY-MM-DD"] },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "colorPalette": {
+          "type": "string",
+          "enum": ["sakinah", "slate", "cobalt", "carbon", "graphite"]
+        },
+        "pinEnabled": { "type": "boolean" },
+        "pinHash": { "type": "string", "maxLength": 256 },
+        "aiIncludeContext": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "technicianName",
+        "businessName",
+        "timeZone",
+        "dateFormat",
+        "theme",
+        "pinEnabled",
+        "aiIncludeContext",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalInviteRecord": {
+      "title": "PortalInviteRecord",
+      "description": "Email-based client portal invitation linking an invited contact email to a specific client site.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "clientReadableId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "contactEmail": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "contactName": { "type": "string", "maxLength": 200 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "clientId",
+        "clientName",
+        "clientReadableId",
+        "contactEmail",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalSiteRecord": {
+      "title": "PortalSiteRecord",
+      "description": "Sanitized client-facing site profile and equipment directory visible only to invited contacts for that site.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "businessCategory": { "type": "string", "maxLength": 200 },
+        "city": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 120 },
+        "technicianBusinessName": { "type": "string", "maxLength": 200 },
+        "technicianContactEmail": { "type": "string", "maxLength": 320 },
+        "technicianContactPhone": { "type": "string", "maxLength": 64 },
+        "authorizedEmails": { "type": "array" },
+        "assets": { "type": "array" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "clientId",
+        "businessName",
+        "authorizedEmails",
+        "assets",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalTicketRecord": {
+      "title": "PortalTicketRecord",
+      "description": "Client-safe issue ticket shared between invited client contacts and the workspace technician.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "authorizedEmails": { "type": "array" },
+        "readableId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "assetName": { "type": "string", "maxLength": 240 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 15000 },
+        "symptoms": { "type": "string", "maxLength": 15000 },
+        "customerImpact": { "type": "string", "maxLength": 5000 },
+        "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Investigating", "Monitoring", "Resolved", "Closed"]
+        },
+        "publicResolution": { "type": "string", "maxLength": 15000 },
+        "publicTimeline": { "type": "array" },
+        "reportedByName": { "type": "string", "maxLength": 200 },
+        "reportedByEmail": { "type": "string", "maxLength": 320 },
+        "reportedByUid": { "type": "string", "maxLength": 128 },
+        "attachments": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "clientId",
+        "authorizedEmails",
+        "readableId",
+        "assetId",
+        "assetName",
+        "title",
+        "description",
+        "symptoms",
+        "customerImpact",
+        "severity",
+        "status",
+        "publicResolution",
+        "publicTimeline",
+        "reportedByName",
+        "reportedByEmail",
+        "reportedByUid",
+        "attachments",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceProfile" },
+      "description": "Owner-isolated technician workspace profile."
+    },
+    "/users/{userId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "Client accounts owned by the signed-in technician."
+    },
+    "/users/{userId}/stations/{stationId}": {
+      "schema": { "$ref": "#/entities/StationRecord" },
+      "description": "Physical station and bay groupings within client venues."
+    },
+    "/users/{userId}/assetModels/{modelId}": {
+      "schema": { "$ref": "#/entities/AssetModelRecord" },
+      "description": "Reusable hardware model catalog templates owned by the technician."
+    },
+    "/users/{userId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/AssetRecord" },
+      "description": "Physical equipment assets and troubleshooting guides."
+    },
+    "/users/{userId}/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/IncidentRecord" },
+      "description": "Equipment issues and diagnostic checklists."
+    },
+    "/users/{userId}/workOrders/{workOrderId}": {
+      "schema": { "$ref": "#/entities/WorkOrderRecord" },
+      "description": "Work orders with multi-issue links, tasks, and activity tracking."
+    },
+    "/users/{userId}/journalEntries/{journalId}": {
+      "schema": { "$ref": "#/entities/JournalEntryRecord" },
+      "description": "Onsite technician visit logs."
+    },
+    "/users/{userId}/maintenanceSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/MaintenanceScheduleRecord" },
+      "description": "Preventive maintenance schedules."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/TechnicalDocumentRecord" },
+      "description": "Technical manuals, support emails, and troubleshooting reference documents."
+    },
+    "/users/{userId}/aiConversations/{convId}": {
+      "schema": { "$ref": "#/entities/AIConversationRecord" },
+      "description": "Saved AI troubleshooting conversations."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettingsRecord" },
+      "description": "Technician workspace settings."
+    },
+    "/portalInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/PortalInviteRecord" },
+      "description": "Client portal contact invitations managed by the workspace owner."
+    },
+    "/portalSites/{clientId}": {
+      "schema": { "$ref": "#/entities/PortalSiteRecord" },
+      "description": "Sanitized site directory and client-safe asset summaries for portal users."
+    },
+    "/portalTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/PortalTicketRecord" },
+      "description": "Client-reported issues and sanitized status updates shared with the technician."
+    }
+  }
+}

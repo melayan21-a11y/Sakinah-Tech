@@ -1,10 +1,12 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {AppShell} from './components/AppShell';
+import {ErrorBoundary} from './components/ErrorBoundary';
 import {PdfPreviewModal} from './components/PdfPreviewModal';
 import {SakinahMark} from './components/SakinahLogo';
 import {OpsProvider, useOps} from './context/OpsContext';
 import type {Incident} from './types/ops';
 import {AssetsView} from './views/AssetsView';
+import {ClientPortalView} from './views/ClientPortalView';
 import {DashboardView} from './views/DashboardView';
 import {IncidentsView} from './views/IncidentsView';
 import {MoreModulesView} from './views/MoreModulesView';
@@ -19,6 +21,8 @@ const WorkspaceRouter: React.FC = () => {
     setSelectedAssetId,
     setSelectedIncidentId,
     setSelectedWorkOrderId,
+    isClientPortalUser,
+    previewClientPortalId,
     launchAiAssistant,
   } = useOps();
 
@@ -30,16 +34,32 @@ const WorkspaceRouter: React.FC = () => {
   const [woPrefillIncident, setWoPrefillIncident] = useState('');
   const [aiPrefillPrompt, setAiPrefillPrompt] = useState('');
 
+  useEffect(() => {
+    if (activeTab !== 'assets' && assetCreateSeq !== 0) {
+      setAssetCreateSeq(0);
+    }
+    if (activeTab !== 'incidents' && incidentCreateSeq !== 0) {
+      setIncidentCreateSeq(0);
+    }
+    if (activeTab !== 'workOrders' && woCreateSeq !== 0) {
+      setWoCreateSeq(0);
+    }
+  }, [activeTab, assetCreateSeq, incidentCreateSeq, woCreateSeq]);
+
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#091819] text-[#ECEAE2] gap-4">
-        <SakinahMark size={64} className="rounded-2xl ring-1 ring-[#E4E2D8]/20" />
+      <div className="min-h-screen flex flex-col items-center justify-center bg-app-bg text-app-text gap-4">
+        <SakinahMark size={64} className="rounded-2xl ring-1 ring-app-border" />
         <div className="text-center">
           <p className="text-base font-bold tracking-tight">SAKINAH OPS</p>
-          <p className="text-xs text-[#9EB0B3] mt-1">Loading local workspace…</p>
+          <p className="text-xs text-app-soft mt-1">Loading local workspace…</p>
         </div>
       </div>
     );
+  }
+
+  if (isClientPortalUser || previewClientPortalId) {
+    return <ClientPortalView />;
   }
 
   const triggerCreateAsset = () => {
@@ -133,8 +153,10 @@ const WorkspaceRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <OpsProvider>
-      <WorkspaceRouter />
-    </OpsProvider>
+    <ErrorBoundary>
+      <OpsProvider>
+        <WorkspaceRouter />
+      </OpsProvider>
+    </ErrorBoundary>
   );
 }

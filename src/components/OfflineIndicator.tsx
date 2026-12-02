@@ -10,7 +10,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="flex items-center justify-center gap-2 bg-[#D8A842] text-[#091819] px-3 py-1.5 text-xs font-semibold"
+      className="flex items-center justify-center gap-2 bg-app-accent text-app-accent-fg px-3 py-1.5 text-xs font-semibold"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
       <span>Offline Mode — All local inventory, incidents & work orders remain saved on device.</span>

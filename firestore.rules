@@ -1,0 +1,920 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global safety net catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable hardened primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function hasVerifiedEmail() {
+      return isVerified() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() > 0;
+    }
+
+    function verifiedEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isBoundedStrList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function parentClientExists(userId, clientId) {
+      return clientId == '' || exists(/databases/$(database)/documents/users/$(userId)/clients/$(clientId));
+    }
+
+    // Validation Blueprints (Pillar 2)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'ownerId', 'email', 'displayName', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.uid) &&
+        (!('email' in data) || isStr(data.email, 320)) &&
+        (!('displayName' in data) || isStr(data.displayName, 200)) &&
+        (!('lastSyncedAt' in data) || isStr(data.lastSyncedAt, 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data, clientId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'businessName', 'active', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'businessName', 'businessCategory', 'address',
+          'city', 'state', 'zipCode', 'country', 'primaryContact', 'contactPhone',
+          'email', 'notes', 'active', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == clientId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isNonEmptyStr(data.businessName, 200) &&
+        (!('businessCategory' in data) || isStr(data.businessCategory, 200)) &&
+        (!('address' in data) || isStr(data.address, 400)) &&
+        (!('city' in data) || isStr(data.city, 120)) &&
+        (!('state' in data) || isStr(data.state, 120)) &&
+        (!('zipCode' in data) || isStr(data.zipCode, 32)) &&
+        (!('country' in data) || isStr(data.country, 120)) &&
+        (!('primaryContact' in data) || isStr(data.primaryContact, 200)) &&
+        (!('contactPhone' in data) || isStr(data.contactPhone, 64)) &&
+        (!('email' in data) || isStr(data.email, 320)) &&
+        (!('notes' in data) || isStr(data.notes, 10000)) &&
+        data.active is bool &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStation(data, stationId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'clientId', 'name', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'clientId', 'name', 'zone', 'stationType',
+          'powerNetworkNotes', 'notes', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == stationId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.clientId, 128) &&
+        isNonEmptyStr(data.name, 200) &&
+        (!('zone' in data) || isStr(data.zone, 200)) &&
+        (!('stationType' in data) || isStr(data.stationType, 200)) &&
+        (!('powerNetworkNotes' in data) || isStr(data.powerNetworkNotes, 5000)) &&
+        (!('notes' in data) || isStr(data.notes, 15000)) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssetModel(data, modelId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'name', 'category', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'name', 'category', 'manufacturer',
+          'model', 'operatingSystem', 'specs', 'troubleshootingGuide',
+          'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == modelId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isNonEmptyStr(data.name, 240) &&
+        isNonEmptyStr(data.category, 80) &&
+        (!('manufacturer' in data) || isStr(data.manufacturer, 200)) &&
+        (!('model' in data) || isStr(data.model, 200)) &&
+        (!('operatingSystem' in data) || isStr(data.operatingSystem, 200)) &&
+        (!('specs' in data) || isStr(data.specs, 15000)) &&
+        (!('troubleshootingGuide' in data) || isBoundedMapList(data.troubleshootingGuide, 30)) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data, assetId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'clientId', 'name', 'category', 'status',
+          'photos', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'assetTag', 'clientId', 'name', 'category',
+          'manufacturer', 'model', 'serialNumber', 'location', 'stationName',
+          'stationId', 'modelId', 'parentAssetId',
+          'purchaseDate', 'installDate', 'warrantyExpiry', 'operatingSystem', 'softwareVersion',
+          'firmwareVersion', 'ipAddress', 'macAddress', 'specs', 'status', 'notes',
+          'photos', 'troubleshootingGuide', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == assetId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.clientId, 128) &&
+        isNonEmptyStr(data.name, 240) &&
+        isNonEmptyStr(data.category, 80) &&
+        data.status in ['Operational', 'Degraded', 'Offline', 'Under Maintenance', 'Retired', 'Unknown'] &&
+        (!('assetTag' in data) || isStr(data.assetTag, 120)) &&
+        (!('manufacturer' in data) || isStr(data.manufacturer, 200)) &&
+        (!('model' in data) || isStr(data.model, 200)) &&
+        (!('serialNumber' in data) || isStr(data.serialNumber, 200)) &&
+        (!('location' in data) || isStr(data.location, 240)) &&
+        (!('stationName' in data) || isStr(data.stationName, 200)) &&
+        (!('stationId' in data) || isStr(data.stationId, 128)) &&
+        (!('modelId' in data) || isStr(data.modelId, 128)) &&
+        (!('parentAssetId' in data) || isStr(data.parentAssetId, 128)) &&
+        (!('purchaseDate' in data) || isStr(data.purchaseDate, 40)) &&
+        (!('installDate' in data) || isStr(data.installDate, 40)) &&
+        (!('warrantyExpiry' in data) || isStr(data.warrantyExpiry, 40)) &&
+        (!('operatingSystem' in data) || isStr(data.operatingSystem, 200)) &&
+        (!('softwareVersion' in data) || isStr(data.softwareVersion, 200)) &&
+        (!('firmwareVersion' in data) || isStr(data.firmwareVersion, 200)) &&
+        (!('ipAddress' in data) || isStr(data.ipAddress, 100)) &&
+        (!('macAddress' in data) || isStr(data.macAddress, 100)) &&
+        (!('specs' in data) || isStr(data.specs, 15000)) &&
+        (!('notes' in data) || isStr(data.notes, 15000)) &&
+        isBoundedMapList(data.photos, 10) &&
+        (!('troubleshootingGuide' in data) || isBoundedMapList(data.troubleshootingGuide, 30)) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIncident(data, incidentId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'clientId', 'assetId', 'title', 'severity',
+          'rootCauseConfidence', 'status', 'checklist', 'timeline', 'attachments',
+          'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'clientId', 'assetId', 'title', 'description',
+          'reportedBy', 'reportedAt', 'detectedAt', 'severity', 'customerImpact',
+          'symptoms', 'diagnosticFindings', 'suspectedCause', 'confirmedRootCause',
+          'rootCauseConfidence', 'resolution', 'recoveredAt', 'status', 'closureNotes',
+          'checklist', 'timeline', 'attachments', 'isDraftDiscovery', 'archived',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == incidentId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.clientId, 128) &&
+        isStr(data.assetId, 128) &&
+        isNonEmptyStr(data.title, 300) &&
+        data.severity in ['Critical', 'High', 'Medium', 'Low'] &&
+        data.rootCauseConfidence in ['Unverified', 'Suspected', 'Likely', 'Confirmed'] &&
+        data.status in ['New', 'Investigating', 'Monitoring', 'Resolved', 'Closed'] &&
+        (!('description' in data) || isStr(data.description, 15000)) &&
+        (!('reportedBy' in data) || isStr(data.reportedBy, 200)) &&
+        (!('reportedAt' in data) || isStr(data.reportedAt, 64)) &&
+        (!('detectedAt' in data) || isStr(data.detectedAt, 64)) &&
+        (!('customerImpact' in data) || isStr(data.customerImpact, 5000)) &&
+        (!('symptoms' in data) || isStr(data.symptoms, 15000)) &&
+        (!('diagnosticFindings' in data) || isStr(data.diagnosticFindings, 15000)) &&
+        (!('suspectedCause' in data) || isStr(data.suspectedCause, 15000)) &&
+        (!('confirmedRootCause' in data) || isStr(data.confirmedRootCause, 15000)) &&
+        (!('resolution' in data) || isStr(data.resolution, 15000)) &&
+        (!('recoveredAt' in data) || isStr(data.recoveredAt, 64)) &&
+        (!('closureNotes' in data) || isStr(data.closureNotes, 10000)) &&
+        isBoundedMapList(data.checklist, 30) &&
+        isBoundedMapList(data.timeline, 50) &&
+        isBoundedMapList(data.attachments, 10) &&
+        (!('isDraftDiscovery' in data) || data.isDraftDiscovery is bool) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkOrder(data, workOrderId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'clientId', 'incidentId', 'assetId', 'title',
+          'priority', 'serviceType', 'status', 'accumulatedSeconds', 'activities',
+          'attachments', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'clientId', 'incidentId', 'incidentIds',
+          'assetId', 'title', 'description', 'reportedProblem', 'priority',
+          'assignedTechnician', 'serviceType', 'status', 'startedAt', 'endedAt',
+          'timerRunningSince', 'accumulatedSeconds', 'diagnosticActivitiesSummary',
+          'actionsPerformed', 'partsUsed', 'testResults', 'finalResolution',
+          'outstandingRecommendations', 'internalNotes', 'clientFacingNotes',
+          'tasks', 'activities', 'attachments', 'completedAt', 'archived',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == workOrderId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.clientId, 128) &&
+        isStr(data.incidentId, 128) &&
+        (!('incidentIds' in data) || isBoundedStrList(data.incidentIds, 30)) &&
+        isStr(data.assetId, 128) &&
+        isNonEmptyStr(data.title, 300) &&
+        data.priority in ['Critical', 'High', 'Medium', 'Low'] &&
+        isNonEmptyStr(data.serviceType, 80) &&
+        data.status in ['Draft', 'Scheduled', 'In Progress', 'On Hold', 'Completed', 'Cancelled'] &&
+        data.accumulatedSeconds is number &&
+        data.accumulatedSeconds >= 0 &&
+        (!('description' in data) || isStr(data.description, 15000)) &&
+        (!('reportedProblem' in data) || isStr(data.reportedProblem, 15000)) &&
+        (!('assignedTechnician' in data) || isStr(data.assignedTechnician, 200)) &&
+        (!('startedAt' in data) || isStr(data.startedAt, 64)) &&
+        (!('endedAt' in data) || isStr(data.endedAt, 64)) &&
+        (!('timerRunningSince' in data) || isStr(data.timerRunningSince, 64)) &&
+        (!('diagnosticActivitiesSummary' in data) || isStr(data.diagnosticActivitiesSummary, 15000)) &&
+        (!('actionsPerformed' in data) || isStr(data.actionsPerformed, 15000)) &&
+        (!('partsUsed' in data) || isStr(data.partsUsed, 10000)) &&
+        (!('testResults' in data) || isStr(data.testResults, 15000)) &&
+        (!('finalResolution' in data) || isStr(data.finalResolution, 15000)) &&
+        (!('outstandingRecommendations' in data) || isStr(data.outstandingRecommendations, 10000)) &&
+        (!('internalNotes' in data) || isStr(data.internalNotes, 15000)) &&
+        (!('clientFacingNotes' in data) || isStr(data.clientFacingNotes, 15000)) &&
+        (!('completedAt' in data) || isStr(data.completedAt, 64)) &&
+        (!('tasks' in data) || isBoundedMapList(data.tasks, 40)) &&
+        isBoundedMapList(data.activities, 60) &&
+        isBoundedMapList(data.attachments, 10) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, journalId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'clientId', 'visitDate', 'visitType',
+          'generalActivities', 'equipmentInspected', 'incidentsInvestigated',
+          'workOrdersCompleted', 'photos', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'clientId', 'visitDate', 'visitType',
+          'arrivalTime', 'departureTime', 'totalOnsiteMinutes', 'generalActivities',
+          'equipmentInspected', 'incidentsInvestigated', 'workOrdersCompleted',
+          'observations', 'followUpRequirements', 'photos', 'archived',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == journalId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.clientId, 128) &&
+        isStr(data.visitDate, 40) &&
+        data.visitType in ['Onsite Discovery', 'Onsite Support', 'Remote Review', 'Inspection'] &&
+        isStr(data.generalActivities, 15000) &&
+        isBoundedStrList(data.equipmentInspected, 40) &&
+        isBoundedStrList(data.incidentsInvestigated, 40) &&
+        isBoundedStrList(data.workOrdersCompleted, 40) &&
+        isBoundedMapList(data.photos, 10) &&
+        (!('arrivalTime' in data) || isStr(data.arrivalTime, 32)) &&
+        (!('departureTime' in data) || isStr(data.departureTime, 32)) &&
+        (!('totalOnsiteMinutes' in data) || (data.totalOnsiteMinutes is number && data.totalOnsiteMinutes >= 0)) &&
+        (!('observations' in data) || isStr(data.observations, 15000)) &&
+        (!('followUpRequirements' in data) || isStr(data.followUpRequirements, 10000)) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMaintenance(data, scheduleId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'clientId', 'assetId', 'maintenanceType',
+          'frequency', 'checklist', 'status', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'clientId', 'assetId', 'maintenanceType',
+          'description', 'frequency', 'customDays', 'lastCompletedDate', 'nextDueDate',
+          'checklist', 'technicianNotes', 'status', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == scheduleId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.clientId, 128) &&
+        isStr(data.assetId, 128) &&
+        isNonEmptyStr(data.maintenanceType, 300) &&
+        data.frequency in ['Weekly', 'Monthly', 'Quarterly', 'Semiannual', 'Annual', 'Custom'] &&
+        data.status in ['Scheduled', 'Completed', 'Paused'] &&
+        isBoundedMapList(data.checklist, 30) &&
+        (!('description' in data) || isStr(data.description, 10000)) &&
+        (!('customDays' in data) || (data.customDays is number && data.customDays >= 0)) &&
+        (!('lastCompletedDate' in data) || isStr(data.lastCompletedDate, 40)) &&
+        (!('nextDueDate' in data) || isStr(data.nextDueDate, 40)) &&
+        (!('technicianNotes' in data) || isStr(data.technicianNotes, 10000)) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data, docId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'readableId', 'clientId', 'assetId', 'incidentId',
+          'workOrderId', 'title', 'category', 'contentText', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'readableId', 'clientId', 'assetId', 'incidentId',
+          'workOrderId', 'title', 'category', 'manufacturer', 'description',
+          'contentText', 'sourceUrl', 'attachment', 'isUnverifiedReference',
+          'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == docId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.clientId, 128) &&
+        isStr(data.assetId, 128) &&
+        isStr(data.incidentId, 128) &&
+        isStr(data.workOrderId, 128) &&
+        isNonEmptyStr(data.title, 300) &&
+        isNonEmptyStr(data.category, 80) &&
+        (!('manufacturer' in data) || isStr(data.manufacturer, 200)) &&
+        (!('description' in data) || isStr(data.description, 5000)) &&
+        isStr(data.contentText, 50000) &&
+        (!('sourceUrl' in data) || isStr(data.sourceUrl, 2048)) &&
+        (!('attachment' in data) || data.attachment is map) &&
+        (!('isUnverifiedReference' in data) || data.isUnverifiedReference is bool) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAIConversation(data, convId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'clientId', 'messages', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'title', 'clientId', 'messages', 'createdAt', 'updatedAt']) &&
+        data.id == convId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isStr(data.title, 200) &&
+        isStr(data.clientId, 128) &&
+        isBoundedMapList(data.messages, 60) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data, settingId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'technicianName', 'businessName', 'timeZone',
+          'dateFormat', 'theme', 'pinEnabled', 'aiIncludeContext', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'technicianName', 'businessName', 'contactEmail',
+          'contactPhone', 'defaultClientId', 'timeZone', 'dateFormat', 'theme',
+          'colorPalette', 'pinEnabled', 'pinHash', 'aiIncludeContext', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == settingId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isStr(data.technicianName, 200) &&
+        isStr(data.businessName, 200) &&
+        (!('contactEmail' in data) || isStr(data.contactEmail, 320)) &&
+        (!('contactPhone' in data) || isStr(data.contactPhone, 64)) &&
+        (!('defaultClientId' in data) || isStr(data.defaultClientId, 128)) &&
+        isNonEmptyStr(data.timeZone, 100) &&
+        data.dateFormat in ['MM/DD/YYYY', 'YYYY-MM-DD'] &&
+        data.theme in ['dark', 'light'] &&
+        (!('colorPalette' in data) || data.colorPalette in ['sakinah', 'slate', 'cobalt', 'carbon', 'graphite']) &&
+        data.pinEnabled is bool &&
+        (!('pinHash' in data) || isStr(data.pinHash, 256)) &&
+        data.aiIncludeContext is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortalInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'clientId', 'clientName', 'clientReadableId',
+          'contactEmail', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'clientId', 'clientName', 'clientReadableId',
+          'contactEmail', 'contactName', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == inviteId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.clientId) &&
+        isNonEmptyStr(data.clientName, 200) &&
+        isNonEmptyStr(data.clientReadableId, 32) &&
+        isNonEmptyStr(data.contactEmail, 320) &&
+        data.contactEmail == data.contactEmail.lower() &&
+        data.contactEmail.matches('^[^@ ]+@[^@ ]+\\.[^@ ]+$') &&
+        (!('contactName' in data) || isStr(data.contactName, 200)) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortalSite(data, clientId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'clientId', 'businessName', 'authorizedEmails',
+          'assets', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'clientId', 'businessName', 'businessCategory',
+          'city', 'state', 'technicianBusinessName', 'technicianContactEmail',
+          'technicianContactPhone', 'authorizedEmails', 'assets', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == clientId &&
+        data.clientId == clientId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isNonEmptyStr(data.businessName, 200) &&
+        (!('businessCategory' in data) || isStr(data.businessCategory, 200)) &&
+        (!('city' in data) || isStr(data.city, 120)) &&
+        (!('state' in data) || isStr(data.state, 120)) &&
+        (!('technicianBusinessName' in data) || isStr(data.technicianBusinessName, 200)) &&
+        (!('technicianContactEmail' in data) || isStr(data.technicianContactEmail, 320)) &&
+        (!('technicianContactPhone' in data) || isStr(data.technicianContactPhone, 64)) &&
+        isBoundedStrList(data.authorizedEmails, 20) &&
+        isBoundedMapList(data.assets, 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortalTicket(data, ticketId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'clientId', 'authorizedEmails', 'readableId',
+          'assetId', 'assetName', 'title', 'description', 'symptoms', 'customerImpact',
+          'severity', 'status', 'publicResolution', 'publicTimeline',
+          'reportedByName', 'reportedByEmail', 'reportedByUid', 'attachments',
+          'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'clientId', 'authorizedEmails', 'readableId',
+          'assetId', 'assetName', 'title', 'description', 'symptoms', 'customerImpact',
+          'severity', 'status', 'publicResolution', 'publicTimeline',
+          'reportedByName', 'reportedByEmail', 'reportedByUid', 'attachments',
+          'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == ticketId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.clientId) &&
+        isBoundedStrList(data.authorizedEmails, 20) &&
+        isNonEmptyStr(data.readableId, 32) &&
+        isStr(data.assetId, 128) &&
+        isStr(data.assetName, 240) &&
+        isNonEmptyStr(data.title, 300) &&
+        isStr(data.description, 15000) &&
+        isStr(data.symptoms, 15000) &&
+        isStr(data.customerImpact, 5000) &&
+        data.severity in ['Critical', 'High', 'Medium', 'Low'] &&
+        data.status in ['New', 'Investigating', 'Monitoring', 'Resolved', 'Closed'] &&
+        isStr(data.publicResolution, 15000) &&
+        isBoundedMapList(data.publicTimeline, 30) &&
+        isStr(data.reportedByName, 200) &&
+        isStr(data.reportedByEmail, 320) &&
+        isStr(data.reportedByUid, 128) &&
+        isBoundedMapList(data.attachments, 5) &&
+        data.archived is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Owner-isolated user workspace rules
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'lastSyncedAt', 'updatedAt']);
+      allow delete: if false;
+
+      match /clients/{clientId} {
+        allow get: if isOwner(userId) && isValidId(clientId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(clientId) &&
+          isValidClient(incoming(), clientId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(clientId) &&
+          isValidClient(incoming(), clientId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessName', 'businessCategory', 'address', 'city', 'state', 'zipCode',
+            'country', 'primaryContact', 'contactPhone', 'email', 'notes', 'active', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(clientId);
+      }
+
+      match /stations/{stationId} {
+        allow get: if isOwner(userId) && isValidId(stationId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(stationId) &&
+          isValidStation(incoming(), stationId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentClientExists(userId, incoming().clientId);
+        allow update: if isOwner(userId) && isValidId(stationId) &&
+          isValidStation(incoming(), stationId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientId', 'name', 'zone', 'stationType', 'powerNetworkNotes',
+            'notes', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(stationId);
+      }
+
+      match /assetModels/{modelId} {
+        allow get: if isOwner(userId) && isValidId(modelId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(modelId) &&
+          isValidAssetModel(incoming(), modelId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(modelId) &&
+          isValidAssetModel(incoming(), modelId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'manufacturer', 'model', 'operatingSystem',
+            'specs', 'troubleshootingGuide', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(modelId);
+      }
+
+      match /assets/{assetId} {
+        allow get: if isOwner(userId) && isValidId(assetId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(assetId) &&
+          isValidAsset(incoming(), assetId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentClientExists(userId, incoming().clientId);
+        allow update: if isOwner(userId) && isValidId(assetId) &&
+          isValidAsset(incoming(), assetId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'assetTag', 'clientId', 'name', 'category', 'manufacturer', 'model', 'serialNumber',
+            'location', 'stationName', 'stationId', 'modelId', 'parentAssetId',
+            'purchaseDate', 'installDate', 'warrantyExpiry', 'operatingSystem',
+            'softwareVersion', 'firmwareVersion', 'ipAddress', 'macAddress', 'specs',
+            'status', 'notes', 'photos', 'troubleshootingGuide', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(assetId);
+      }
+
+      match /incidents/{incidentId} {
+        allow get: if isOwner(userId) && isValidId(incidentId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(incidentId) &&
+          isValidIncident(incoming(), incidentId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentClientExists(userId, incoming().clientId);
+        allow update: if isOwner(userId) && isValidId(incidentId) &&
+          isValidIncident(incoming(), incidentId) &&
+          existing().status != 'Closed' &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientId', 'assetId', 'title', 'description', 'reportedBy', 'reportedAt',
+            'detectedAt', 'severity', 'customerImpact', 'symptoms', 'diagnosticFindings',
+            'suspectedCause', 'confirmedRootCause', 'rootCauseConfidence', 'resolution',
+            'recoveredAt', 'status', 'closureNotes', 'checklist', 'timeline',
+            'attachments', 'isDraftDiscovery', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(incidentId);
+      }
+
+      match /workOrders/{workOrderId} {
+        allow get: if isOwner(userId) && isValidId(workOrderId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(workOrderId) &&
+          isValidWorkOrder(incoming(), workOrderId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentClientExists(userId, incoming().clientId);
+        allow update: if isOwner(userId) && isValidId(workOrderId) &&
+          isValidWorkOrder(incoming(), workOrderId) &&
+          existing().status != 'Cancelled' &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientId', 'incidentId', 'incidentIds', 'assetId', 'title', 'description',
+            'reportedProblem', 'priority', 'assignedTechnician', 'serviceType', 'status',
+            'startedAt', 'endedAt', 'timerRunningSince', 'accumulatedSeconds',
+            'diagnosticActivitiesSummary', 'actionsPerformed', 'partsUsed', 'testResults',
+            'finalResolution', 'outstandingRecommendations', 'internalNotes',
+            'clientFacingNotes', 'tasks', 'activities', 'attachments', 'completedAt',
+            'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(workOrderId);
+      }
+
+      match /journalEntries/{journalId} {
+        allow get: if isOwner(userId) && isValidId(journalId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(journalId) &&
+          isValidJournalEntry(incoming(), journalId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentClientExists(userId, incoming().clientId);
+        allow update: if isOwner(userId) && isValidId(journalId) &&
+          isValidJournalEntry(incoming(), journalId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientId', 'visitDate', 'visitType', 'arrivalTime', 'departureTime',
+            'totalOnsiteMinutes', 'generalActivities', 'equipmentInspected',
+            'incidentsInvestigated', 'workOrdersCompleted', 'observations',
+            'followUpRequirements', 'photos', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(journalId);
+      }
+
+      match /maintenanceSchedules/{scheduleId} {
+        allow get: if isOwner(userId) && isValidId(scheduleId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(scheduleId) &&
+          isValidMaintenance(incoming(), scheduleId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentClientExists(userId, incoming().clientId);
+        allow update: if isOwner(userId) && isValidId(scheduleId) &&
+          isValidMaintenance(incoming(), scheduleId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientId', 'assetId', 'maintenanceType', 'description', 'frequency',
+            'customDays', 'lastCompletedDate', 'nextDueDate', 'checklist',
+            'technicianNotes', 'status', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(scheduleId);
+      }
+
+      match /documents/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(docId) &&
+          isValidDocument(incoming(), docId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentClientExists(userId, incoming().clientId);
+        allow update: if isOwner(userId) && isValidId(docId) &&
+          isValidDocument(incoming(), docId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().readableId == existing().readableId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientId', 'assetId', 'incidentId', 'workOrderId', 'title', 'category',
+            'manufacturer', 'description', 'contentText', 'sourceUrl', 'attachment',
+            'isUnverifiedReference', 'archived', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /aiConversations/{convId} {
+        allow get: if isOwner(userId) && isValidId(convId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(convId) &&
+          isValidAIConversation(incoming(), convId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(convId) &&
+          isValidAIConversation(incoming(), convId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'clientId', 'messages', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(convId);
+      }
+
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(settingId) &&
+          isValidSettings(incoming(), settingId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(settingId) &&
+          isValidSettings(incoming(), settingId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'technicianName', 'businessName', 'contactEmail', 'contactPhone',
+            'defaultClientId', 'timeZone', 'dateFormat', 'theme', 'colorPalette',
+            'pinEnabled', 'pinHash', 'aiIncludeContext', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+    }
+
+    // Client Portal invitations (managed by owner; queried only by owner or verified invitee email)
+    match /portalInvites/{inviteId} {
+      allow get: if isVerified() && isValidId(inviteId) && (
+        existing().ownerId == request.auth.uid ||
+        (hasVerifiedEmail() && existing().contactEmail == verifiedEmail())
+      );
+      allow list: if isVerified() && (
+        existing().ownerId == request.auth.uid ||
+        (hasVerifiedEmail() && existing().contactEmail == verifiedEmail())
+      );
+      allow create: if isVerified() && isValidId(inviteId) &&
+        isValidPortalInvite(incoming(), inviteId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        parentClientExists(request.auth.uid, incoming().clientId);
+      allow update: if isVerified() && isValidId(inviteId) &&
+        isValidPortalInvite(incoming(), inviteId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientName', 'clientReadableId', 'contactEmail', 'contactName', 'active', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(inviteId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Sanitized client portal site directory & safe equipment list
+    match /portalSites/{clientId} {
+      allow get: if isVerified() && isValidId(clientId) && (
+        existing().ownerId == request.auth.uid ||
+        (hasVerifiedEmail() && (verifiedEmail() in existing().authorizedEmails))
+      );
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(clientId) &&
+        isValidPortalSite(incoming(), clientId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        parentClientExists(request.auth.uid, incoming().clientId);
+      allow update: if isVerified() && isValidId(clientId) &&
+        isValidPortalSite(incoming(), clientId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'businessCategory', 'city', 'state',
+          'technicianBusinessName', 'technicianContactEmail', 'technicianContactPhone',
+          'authorizedEmails', 'assets', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(clientId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Client-facing issue tickets (created by verified invited client OR synced by owner)
+    match /portalTickets/{ticketId} {
+      allow get: if isVerified() && isValidId(ticketId) && (
+        existing().ownerId == request.auth.uid ||
+        (hasVerifiedEmail() && (verifiedEmail() in existing().authorizedEmails))
+      );
+      allow list: if isVerified() && (
+        existing().ownerId == request.auth.uid ||
+        (hasVerifiedEmail() && (verifiedEmail() in existing().authorizedEmails))
+      );
+      allow create: if isVerified() && isValidId(ticketId) &&
+        isValidPortalTicket(incoming(), ticketId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            incoming().ownerId == request.auth.uid &&
+            parentClientExists(request.auth.uid, incoming().clientId)
+          ) ||
+          (
+            hasVerifiedEmail() &&
+            incoming().reportedByUid == request.auth.uid &&
+            incoming().reportedByEmail == verifiedEmail() &&
+            incoming().status == 'New' &&
+            incoming().publicResolution == '' &&
+            incoming().archived == false &&
+            exists(/databases/$(database)/documents/portalSites/$(incoming().clientId)) &&
+            get(/databases/$(database)/documents/portalSites/$(incoming().clientId)).data.ownerId == incoming().ownerId &&
+            (verifiedEmail() in get(/databases/$(database)/documents/portalSites/$(incoming().clientId)).data.authorizedEmails) &&
+            incoming().authorizedEmails == get(/databases/$(database)/documents/portalSites/$(incoming().clientId)).data.authorizedEmails
+          )
+        );
+      allow update: if isVerified() && isValidId(ticketId) &&
+        isValidPortalTicket(incoming(), ticketId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().clientId == existing().clientId &&
+        incoming().readableId == existing().readableId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().status != 'Closed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorizedEmails', 'assetId', 'assetName', 'title', 'description',
+              'symptoms', 'customerImpact', 'severity', 'status', 'publicResolution',
+              'publicTimeline', 'reportedByName', 'reportedByEmail', 'reportedByUid',
+              'attachments', 'archived', 'updatedAt'
+            ])
+          ) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'authorizedEmails', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(ticketId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -4,9 +4,11 @@ import type {
   AppDatabasePayload,
   AppSettings,
   Asset,
+  AssetModel,
   Client,
   Incident,
   MaintenanceSchedule,
+  Station,
   TechnicalDocument,
   TechnicianJournalEntry,
   WorkOrder,
@@ -15,6 +17,8 @@ import {createUuid} from '../utils/idGenerator';
 
 interface SakinahOpsDB extends DBSchema {
   clients: {key: string; value: Client};
+  stations: {key: string; value: Station};
+  assetModels: {key: string; value: AssetModel};
   assets: {key: string; value: Asset};
   incidents: {key: string; value: Incident};
   workOrders: {key: string; value: WorkOrder};
@@ -26,7 +30,7 @@ interface SakinahOpsDB extends DBSchema {
 }
 
 const DB_NAME = 'sakinah-ops-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<SakinahOpsDB>> | null = null;
 
@@ -36,6 +40,12 @@ export function getDb(): Promise<IDBPDatabase<SakinahOpsDB>> {
       upgrade(db) {
         if (!db.objectStoreNames.contains('clients')) {
           db.createObjectStore('clients', {keyPath: 'id'});
+        }
+        if (!db.objectStoreNames.contains('stations')) {
+          db.createObjectStore('stations', {keyPath: 'id'});
+        }
+        if (!db.objectStoreNames.contains('assetModels')) {
+          db.createObjectStore('assetModels', {keyPath: 'id'});
         }
         if (!db.objectStoreNames.contains('assets')) {
           db.createObjectStore('assets', {keyPath: 'id'});
@@ -207,15 +217,18 @@ export function createInitialSeedData(): AppDatabasePayload {
     timeZone: 'America/New_York',
     dateFormat: 'MM/DD/YYYY',
     theme: 'dark',
+    colorPalette: 'slate',
     pinEnabled: false,
     pinHash: '',
     aiIncludeContext: true,
   };
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: now,
     clients: [nxgnClient],
+    stations: [],
+    assetModels: [],
     assets: [],
     incidents: [draftIncident],
     workOrders: [],
@@ -231,6 +244,8 @@ export async function loadDatabase(): Promise<AppDatabasePayload> {
   const db = await getDb();
   const [
     clients,
+    stations,
+    assetModels,
     assets,
     incidents,
     workOrders,
@@ -241,6 +256,8 @@ export async function loadDatabase(): Promise<AppDatabasePayload> {
     settingsList,
   ] = await Promise.all([
     db.getAll('clients'),
+    db.getAll('stations'),
+    db.getAll('assetModels'),
     db.getAll('assets'),
     db.getAll('incidents'),
     db.getAll('workOrders'),
@@ -257,25 +274,34 @@ export async function loadDatabase(): Promise<AppDatabasePayload> {
     return seed;
   }
 
-  const settings: AppSettings = settingsList[0] ?? {
-    id: 'app-settings',
-    technicianName: 'Lead Technician',
-    businessName: 'Sakinah Systems',
-    contactEmail: '',
-    contactPhone: '',
-    defaultClientId: clients[0]?.id ?? '',
-    timeZone: 'America/New_York',
-    dateFormat: 'MM/DD/YYYY',
-    theme: 'dark',
-    pinEnabled: false,
-    pinHash: '',
-    aiIncludeContext: true,
-  };
+  const rawSettings = settingsList[0];
+  const settings: AppSettings = rawSettings
+    ? {
+        ...rawSettings,
+        colorPalette: rawSettings.colorPalette || 'sakinah',
+      }
+    : {
+        id: 'app-settings',
+        technicianName: 'Lead Technician',
+        businessName: 'Sakinah Systems',
+        contactEmail: '',
+        contactPhone: '',
+        defaultClientId: clients[0]?.id ?? '',
+        timeZone: 'America/New_York',
+        dateFormat: 'MM/DD/YYYY',
+        theme: 'dark',
+        colorPalette: 'slate',
+        pinEnabled: false,
+        pinHash: '',
+        aiIncludeContext: true,
+      };
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     clients,
+    stations: stations || [],
+    assetModels: assetModels || [],
     assets,
     incidents,
     workOrders,
@@ -292,6 +318,8 @@ export async function saveEntireDatabase(data: AppDatabasePayload): Promise<void
   const tx = db.transaction(
     [
       'clients',
+      'stations',
+      'assetModels',
       'assets',
       'incidents',
       'workOrders',
@@ -306,6 +334,8 @@ export async function saveEntireDatabase(data: AppDatabasePayload): Promise<void
 
   await Promise.all([
     tx.objectStore('clients').clear(),
+    tx.objectStore('stations').clear(),
+    tx.objectStore('assetModels').clear(),
     tx.objectStore('assets').clear(),
     tx.objectStore('incidents').clear(),
     tx.objectStore('workOrders').clear(),
@@ -316,14 +346,16 @@ export async function saveEntireDatabase(data: AppDatabasePayload): Promise<void
     tx.objectStore('settings').clear(),
   ]);
 
-  for (const c of data.clients) await tx.objectStore('clients').put(c);
-  for (const a of data.assets) await tx.objectStore('assets').put(a);
-  for (const i of data.incidents) await tx.objectStore('incidents').put(i);
-  for (const w of data.workOrders) await tx.objectStore('workOrders').put(w);
-  for (const j of data.journalEntries) await tx.objectStore('journalEntries').put(j);
-  for (const m of data.maintenanceSchedules) await tx.objectStore('maintenanceSchedules').put(m);
-  for (const d of data.documents) await tx.objectStore('documents').put(d);
-  for (const ai of data.aiConversations) await tx.objectStore('aiConversations').put(ai);
+  for (const c of data.clients || []) await tx.objectStore('clients').put(c);
+  for (const s of data.stations || []) await tx.objectStore('stations').put(s);
+  for (const m of data.assetModels || []) await tx.objectStore('assetModels').put(m);
+  for (const a of data.assets || []) await tx.objectStore('assets').put(a);
+  for (const i of data.incidents || []) await tx.objectStore('incidents').put(i);
+  for (const w of data.workOrders || []) await tx.objectStore('workOrders').put(w);
+  for (const j of data.journalEntries || []) await tx.objectStore('journalEntries').put(j);
+  for (const m of data.maintenanceSchedules || []) await tx.objectStore('maintenanceSchedules').put(m);
+  for (const d of data.documents || []) await tx.objectStore('documents').put(d);
+  for (const ai of data.aiConversations || []) await tx.objectStore('aiConversations').put(ai);
   await tx.objectStore('settings').put(data.settings);
   await tx.done;
 }

@@ -7,6 +7,7 @@ import {
   Building2,
   CalendarClock,
   ClipboardList,
+  Columns2,
   DatabaseBackup,
   FileText,
   HardDrive,
@@ -18,6 +19,8 @@ import {
 import {useOps} from '../context/OpsContext';
 import type {MoreSubView, PrimaryTab} from '../types/ops';
 import {OfflineIndicator} from './OfflineIndicator';
+import {CloudSyncButtonCompact} from './CloudSyncCard';
+import {LayoutDemoBar} from './LayoutDemoBar';
 import {PWAInstallButton} from './PWAInstallButton';
 import {QRScannerModal} from './QRCodeModal';
 import {SakinahMark, SakinahWordmark} from './SakinahLogo';
@@ -36,6 +39,9 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
     setSelectedAssetId,
     setSelectedIncidentId,
     setSelectedWorkOrderId,
+    designLayout,
+    showLayoutCompare,
+    setShowLayoutCompare,
   } = useOps();
 
   const [showScanner, setShowScanner] = useState(false);
@@ -72,43 +78,62 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F6F5F0] dark:bg-[#091819] text-[#091819] dark:text-[#ECEAE2]">
-      {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-[#DFDDD4] dark:border-[#213F45] bg-white dark:bg-[#0C1D20] z-30">
-        <div className="px-5 py-5 border-b border-[#DFDDD4] dark:border-[#213F45]">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-app-bg text-app-text">
+      {/* Desktop Left Architectural Rail */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-app-border bg-app-sidebar z-30">
+        <div className="px-5 h-16 flex items-center border-b border-app-border/80">
           <SakinahWordmark size="md" />
         </div>
 
         <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-          <div className="space-y-1">
-            {primaryNav
-              .filter((item) => item.id !== 'more')
-              .map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handlePrimaryTab(item.id)}
-                    className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-[#D8A842] text-[#091819] font-semibold'
-                        : 'text-[#526568] dark:text-[#9EB0B3] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#091819] dark:hover:text-[#ECEAE2]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+          <div>
+            <p className="px-3 mb-2 font-kicker text-app-soft">
+              Core Operations
+            </p>
+            <div className="space-y-0.5">
+              {primaryNav
+                .filter((item) => item.id !== 'more')
+                .map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handlePrimaryTab(item.id)}
+                      className={`group relative w-full min-h-[40px] flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-all whitespace-nowrap ${
+                        active
+                          ? designLayout === 'tiles'
+                            ? 'bg-app-surface-2/90 text-app-text font-semibold shadow-[inset_0_0_0_1px_var(--app-border)]'
+                            : 'bg-app-surface-2/65 text-app-text font-semibold'
+                          : 'text-app-muted font-medium hover:bg-app-surface-2/40 hover:text-app-text'
+                      }`}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-app-accent"
+                        />
+                      )}
+                      <Icon
+                        className={`w-4 h-4 shrink-0 transition-colors ${
+                          active
+                            ? 'text-app-accent-text'
+                            : 'text-app-soft group-hover:text-app-text'
+                        }`}
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+            </div>
           </div>
 
           <div>
-            <p className="px-3.5 mb-2 text-xs font-semibold text-[#64787B] dark:text-[#7A9195]">
-              Operations Modules
+            <p className="px-3 mb-2 font-kicker text-app-soft">
+              Field Modules
             </p>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {secondaryNav.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === 'more' && moreSubView === item.id;
@@ -117,13 +142,27 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                     key={item.id}
                     type="button"
                     onClick={() => navigateToMoreSubView(item.id)}
-                    className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+                    className={`group relative w-full min-h-[38px] flex items-center gap-3 px-3 py-1.5 rounded-lg text-[13px] transition-all whitespace-nowrap ${
                       active
-                        ? 'bg-[#152E32] dark:bg-[#173236] text-[#D8A842] font-semibold border border-[#D8A842]/40'
-                        : 'text-[#526568] dark:text-[#9EB0B3] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#091819] dark:hover:text-[#ECEAE2]'
+                        ? designLayout === 'tiles'
+                          ? 'bg-app-surface-2/90 text-app-text font-semibold shadow-[inset_0_0_0_1px_var(--app-border)]'
+                          : 'bg-app-surface-2/65 text-app-text font-semibold'
+                        : 'text-app-muted font-medium hover:bg-app-surface-2/40 hover:text-app-text'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-app-accent"
+                      />
+                    )}
+                    <Icon
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        active
+                          ? 'text-app-accent-text'
+                          : 'text-app-soft group-hover:text-app-text'
+                      }`}
+                    />
                     <span>{item.label}</span>
                   </button>
                 );
@@ -132,10 +171,10 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           </div>
         </nav>
 
-        <div className="p-4 border-t border-[#DFDDD4] dark:border-[#213F45] space-y-3">
+        <div className="p-3.5 border-t border-app-border/80 space-y-2.5 bg-app-surface/40">
           <PWAInstallButton />
-          <p className="text-[11px] text-[#64787B] dark:text-[#7A9195] leading-snug">
-            Monitor. Diagnose. Resolve. Document.
+          <p className="text-[11px] text-app-soft leading-snug px-1">
+            Monitor · Diagnose · Resolve · Document
           </p>
         </div>
       </aside>
@@ -144,25 +183,26 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       <div className="flex-1 flex flex-col lg:pl-64 min-h-screen">
         <OfflineIndicator />
 
-        {/* Compact Top Bar (<=52px on mobile) */}
-        <header className="sticky top-0 z-20 h-[52px] px-3 sm:px-6 flex items-center justify-between gap-3 border-b border-[#DFDDD4] dark:border-[#213F45] bg-white/95 dark:bg-[#0C1D20]/95 backdrop-blur-md">
-          <div className="flex items-center gap-2.5 min-w-0">
+        {/* Sleek Frosted Top Bar (52px mobile, zero overlap at 390px) */}
+        <header className="sticky top-0 z-20 h-[52px] lg:h-[56px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 border-b border-app-border/85 bg-app-bg/85 backdrop-blur-xl">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
             <div className="lg:hidden flex items-center gap-2 shrink-0">
-              <SakinahMark size={30} className="rounded-lg ring-1 ring-[#E4E2D8]/15" />
-              <span className="text-sm font-bold tracking-tight whitespace-nowrap">
+              <SakinahMark size={28} className="rounded-lg ring-1 ring-app-border" />
+              <span className="hidden sm:inline font-display text-sm font-bold tracking-tight whitespace-nowrap">
                 Sakinah Ops
               </span>
             </div>
 
-            <div className="hidden lg:block text-sm font-semibold text-[#526568] dark:text-[#9EB0B3] whitespace-nowrap">
-              Workspace:
+            <div className="hidden lg:flex items-center gap-2">
+              <span className="font-kicker text-app-soft whitespace-nowrap">Site</span>
+              <span aria-hidden="true" className="text-app-border">/</span>
             </div>
 
             <select
               aria-label="Select active client"
               value={activeClientId}
               onChange={(e) => setActiveClientId(e.target.value)}
-              className="min-h-[38px] max-w-[175px] sm:max-w-[260px] rounded-xl border border-[#DFDDD4] dark:border-[#213F45] bg-[#F6F5F0] dark:bg-[#091819] px-2.5 py-1 text-xs sm:text-sm font-semibold text-[#091819] dark:text-[#ECEAE2] truncate focus:outline-none focus:ring-2 focus:ring-[#D8A842]"
+              className="min-h-[36px] w-full max-w-[215px] sm:max-w-[260px] min-w-0 rounded-lg border border-app-border bg-app-surface px-2.5 py-1 text-xs sm:text-[13px] font-semibold text-app-text truncate focus:outline-none focus:ring-2 focus:ring-app-accent/60 hover:border-app-soft/60 transition-colors"
             >
               {db.clients
                 .filter((c) => !c.archived)
@@ -175,33 +215,46 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             </select>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="lg:hidden">
-              <PWAInstallButton compact />
-            </div>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowLayoutCompare(!showLayoutCompare)}
+              aria-pressed={showLayoutCompare}
+              aria-label="Compare layout designs"
+              className={`min-h-[36px] min-w-[36px] px-2.5 sm:px-3 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                showLayoutCompare
+                  ? 'border-app-accent bg-app-accent/12 text-app-accent-text'
+                  : 'border-app-border bg-app-surface text-app-text hover:border-app-accent/70 hover:bg-app-surface-2/60'
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Layouts</span>
+            </button>
+            <CloudSyncButtonCompact />
             <button
               type="button"
               onClick={() => setShowScanner(true)}
               aria-label="Scan or lookup asset QR"
-              className="min-h-[40px] min-w-[40px] px-3 rounded-xl border border-[#DFDDD4] dark:border-[#213F45] bg-[#F6F5F0] dark:bg-[#102326] text-xs font-semibold text-[#091819] dark:text-[#ECEAE2] inline-flex items-center gap-1.5 hover:border-[#D8A842] transition-colors whitespace-nowrap"
+              className="min-h-[36px] min-w-[36px] px-2.5 sm:px-3 rounded-lg border border-app-border bg-app-surface text-xs font-semibold text-app-text inline-flex items-center justify-center gap-1.5 hover:border-app-accent/70 hover:bg-app-surface-2/60 transition-colors whitespace-nowrap shrink-0"
             >
-              <QrCode className="w-4 h-4 text-[#D8A842] shrink-0" />
+              <QrCode className="w-3.5 h-3.5 text-app-accent-text shrink-0" />
               <span className="hidden sm:inline">QR Scan</span>
             </button>
           </div>
         </header>
 
         {/* Scrollable Workspace */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24 lg:pb-8">
+        <main className="flex-1 w-full max-w-[1320px] mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-10">
+          <LayoutDemoBar />
           {children}
         </main>
 
-        {/* Mobile Bottom Tab Bar (5 primary destinations) */}
+        {/* Mobile Bottom Tab Bar */}
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0C1D20]/95 backdrop-blur-md border-t border-[#DFDDD4] dark:border-[#213F45] pb-safe"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-app-sidebar/92 backdrop-blur-xl border-t border-app-border/90 pb-safe"
         >
-          <div className="grid grid-cols-5 h-16 items-center">
+          <div className="grid grid-cols-5 h-16 items-stretch">
             {primaryNav.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -210,13 +263,23 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                   key={item.id}
                   type="button"
                   onClick={() => handlePrimaryTab(item.id)}
-                  className={`min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
-                    active
-                      ? 'text-[#B8861E] dark:text-[#D8A842] font-semibold'
-                      : 'text-[#64787B] dark:text-[#9EB0B3]'
+                  className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
+                    active ? 'text-app-accent-text font-semibold' : 'text-app-soft'
                   }`}
                 >
-                  <Icon className="w-5 h-5 shrink-0" />
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[2px] rounded-full bg-app-accent"
+                    />
+                  )}
+                  <span
+                    className={`w-8 h-6 rounded-md flex items-center justify-center transition-colors ${
+                      active ? 'bg-app-accent/14' : ''
+                    }`}
+                  >
+                    <Icon className="w-[18px] h-[18px] shrink-0" />
+                  </span>
                   <span className="text-[11px] leading-none whitespace-nowrap">{item.label}</span>
                 </button>
               );

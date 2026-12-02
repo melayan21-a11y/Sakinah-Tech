@@ -17,7 +17,7 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
     QRCode.toDataURL(payload, {
       width: 320,
       margin: 2,
-      color: {dark: '#091819', light: '#F6F5F0'},
+      color: {dark: '#0F172A', light: '#FFFFFF'},
     }).then(setQrDataUrl);
   }, [asset.readableId]);
 
@@ -31,13 +31,13 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#102326] border border-[#DFDDD4] dark:border-[#213F45] p-6 shadow-2xl">
+      <div className="w-full max-w-sm rounded-2xl bg-app-surface border border-app-border p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-base font-bold text-[#091819] dark:text-[#ECEAE2]">
+            <h3 className="text-base font-bold text-app-text">
               Asset QR Tag
             </h3>
-            <p className="text-xs text-[#64787B] dark:text-[#9EB0B3] font-mono-tabular">
+            <p className="text-xs text-app-soft font-mono-tabular">
               {asset.readableId} · {asset.name}
             </p>
           </div>
@@ -45,13 +45,13 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
             type="button"
             onClick={onClose}
             aria-label="Close QR modal"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#64787B] dark:text-[#9EB0B3] hover:bg-black/5 dark:hover:bg-white/5"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-app-soft hover:bg-black/5 dark:hover:bg-white/5"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex flex-col items-center justify-center rounded-xl bg-[#F6F5F0] p-5 border border-[#DFDDD4]">
+        <div className="flex flex-col items-center justify-center rounded-xl bg-white p-5 border border-app-border">
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
@@ -59,16 +59,16 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
               className="w-52 h-52 rounded-lg"
             />
           ) : (
-            <div className="w-52 h-52 flex items-center justify-center text-xs text-[#64787B]">
+            <div className="w-52 h-52 flex items-center justify-center text-xs text-slate-500">
               Generating QR…
             </div>
           )}
           <div className="mt-3 text-center">
-            <p className="text-xs font-mono font-semibold text-[#091819]">
+            <p className="text-xs font-mono font-semibold text-slate-900">
               sakinah-ops://asset/{asset.readableId}
             </p>
             {asset.stationName && (
-              <p className="text-xs text-[#526568] mt-0.5">{asset.stationName}</p>
+              <p className="text-xs text-slate-600 mt-0.5">{asset.stationName}</p>
             )}
           </div>
         </div>
@@ -77,7 +77,7 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
           <button
             type="button"
             onClick={handleDownload}
-            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#D8A842] text-[#091819] font-semibold text-sm hover:bg-[#e3b859]"
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-app-accent text-app-accent-fg font-semibold text-sm hover:bg-app-accent-hover transition-colors"
           >
             <Download className="w-4 h-4" />
             <span>Save PNG</span>
@@ -85,7 +85,7 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-4 rounded-xl border border-[#DFDDD4] dark:border-[#213F45] text-sm font-medium text-[#091819] dark:text-[#ECEAE2]"
+            className="min-h-[44px] px-4 rounded-xl border border-app-border text-sm font-medium text-app-text hover:bg-app-surface-2 transition-colors"
           >
             Done
           </button>
@@ -320,11 +320,11 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#102326] border border-[#DFDDD4] dark:border-[#213F45] p-5 shadow-2xl max-h-[90vh] flex flex-col">
+      <div className="w-full max-w-md rounded-2xl bg-app-surface border border-app-border p-5 shadow-2xl max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <QrCode className="w-5 h-5 text-[#D8A842]" />
-            <h3 className="text-base font-bold text-[#091819] dark:text-[#ECEAE2]">
+            <QrCode className="w-5 h-5 text-app-accent-text" />
+            <h3 className="text-base font-bold text-app-text">
               Scan or Lookup Asset QR
             </h3>
           </div>
@@ -332,13 +332,13 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close scanner"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#64787B] dark:text-[#9EB0B3]"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-app-soft hover:bg-app-surface-2"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="relative rounded-xl overflow-hidden bg-[#091819] border border-[#213F45] mb-3">
+        <div className="relative rounded-xl overflow-hidden bg-app-bg border border-app-border mb-3">
           {/* Keep video always mounted so videoRef is valid when getUserMedia resolves */}
           <video
             ref={videoRef}
@@ -351,21 +351,21 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
 
           {cameraActive && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="w-32 h-32 border-2 border-[#D8A842]/80 rounded-xl" />
+              <div className="w-32 h-32 border-2 border-app-accent/80 rounded-xl" />
             </div>
           )}
 
           {!cameraActive && (
             <div className="min-h-[136px] flex flex-col items-center justify-center p-4 text-center gap-2">
-              <Camera className="w-6 h-6 text-[#9EB0B3]" />
-              <p className="text-xs text-[#9EB0B3] leading-relaxed">
+              <Camera className="w-6 h-6 text-app-soft" />
+              <p className="text-xs text-app-soft leading-relaxed">
                 {cameraError || 'Starting rear camera…'}
               </p>
               {cameraError && (
                 <button
                   type="button"
                   onClick={() => setRetryCount((n) => n + 1)}
-                  className="min-h-[36px] px-3 rounded-lg border border-[#D8A842]/60 text-xs font-semibold text-[#D8A842] inline-flex items-center gap-1.5"
+                  className="min-h-[36px] px-3 rounded-lg border border-app-accent/60 text-xs font-semibold text-app-accent-text inline-flex items-center gap-1.5"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Retry Camera</span>
@@ -376,8 +376,8 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-2 mb-3">
-          <label className="min-h-[40px] px-3 rounded-xl border border-[#DFDDD4] dark:border-[#213F45] bg-[#F6F5F0] dark:bg-[#091819] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#D8A842]">
-            <ImageUp className="w-4 h-4 text-[#D8A842]" />
+          <label className="min-h-[40px] px-3 rounded-xl border border-app-border bg-app-bg text-xs font-semibold text-app-text inline-flex items-center gap-1.5 cursor-pointer hover:border-app-accent">
+            <ImageUp className="w-4 h-4 text-app-accent-text" />
             <span>Scan QR Photo</span>
             <input
               type="file"
@@ -388,29 +388,29 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
             />
           </label>
           {lastScannedCode && (
-            <span className="text-[11px] font-mono-tabular text-[#D8A842] truncate">
+            <span className="text-[11px] font-mono-tabular text-app-accent-text truncate">
               Scanned: {lastScannedCode}
             </span>
           )}
         </div>
 
-        <label className="block text-xs font-semibold text-[#526568] dark:text-[#9EB0B3] mb-1.5">
+        <label className="block text-xs font-semibold text-app-muted mb-1.5">
           Direct Asset ID / Tag / Serial Lookup
         </label>
         <div className="relative mb-3">
-          <Search className="w-4 h-4 text-[#64787B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-app-soft absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={lookupInput}
             onChange={(e) => setLookupInput(e.target.value)}
             placeholder="e.g. ASSET-0001 or serial..."
-            className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-[#DFDDD4] dark:border-[#213F45] bg-[#F6F5F0] dark:bg-[#091819] text-sm text-[#091819] dark:text-[#ECEAE2] focus:outline-none focus:ring-2 focus:ring-[#D8A842]"
+            className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-app-border bg-app-bg text-sm text-app-text focus:outline-none focus:ring-2 focus:ring-app-accent"
           />
         </div>
 
-        <div className="overflow-y-auto divide-y divide-[#DFDDD4] dark:divide-[#213F45] flex-1">
+        <div className="overflow-y-auto divide-y divide-app-border flex-1">
           {matchingAssets.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#64787B] dark:text-[#9EB0B3]">
+            <p className="py-6 text-center text-xs text-app-soft">
               No registered assets match "{lookupInput}".
             </p>
           ) : (
@@ -422,17 +422,17 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                   onSelectAsset(a.id);
                   onClose();
                 }}
-                className="w-full min-h-[48px] py-2.5 px-2 flex items-center justify-between text-left hover:bg-black/5 dark:hover:bg-white/5 rounded-lg"
+                className="w-full min-h-[48px] py-2.5 px-2 flex items-center justify-between text-left hover:bg-app-surface-2 rounded-lg"
               >
                 <div>
-                  <p className="text-sm font-semibold text-[#091819] dark:text-[#ECEAE2]">
+                  <p className="text-sm font-semibold text-app-text">
                     {a.name}
                   </p>
-                  <p className="text-xs text-[#64787B] dark:text-[#9EB0B3] font-mono-tabular">
+                  <p className="text-xs text-app-soft font-mono-tabular">
                     {a.readableId} · {a.category}
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-[#D8A842]">Open</span>
+                <span className="text-xs font-semibold text-app-accent-text">Open</span>
               </button>
             ))
           )}

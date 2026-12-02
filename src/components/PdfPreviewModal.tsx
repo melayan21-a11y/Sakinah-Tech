@@ -44,15 +44,15 @@ export const PdfPreviewModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6">
-      <div className="w-full max-w-3xl h-[88vh] rounded-2xl bg-white dark:bg-[#102326] border border-[#DFDDD4] dark:border-[#213F45] flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[#DFDDD4] dark:border-[#213F45]">
+      <div className="w-full max-w-3xl h-[88vh] rounded-2xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-app-border">
           <div className="flex items-center gap-2.5 min-w-0">
-            <FileText className="w-5 h-5 text-[#D8A842] shrink-0" />
+            <FileText className="w-5 h-5 text-app-accent-text shrink-0" />
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-[#091819] dark:text-[#ECEAE2] truncate">
+              <h3 className="text-sm font-bold text-app-text truncate">
                 {pdfPreview.title}
               </h3>
-              <p className="text-xs text-[#64787B] dark:text-[#9EB0B3] font-mono-tabular truncate">
+              <p className="text-xs text-app-soft font-mono-tabular truncate">
                 {pdfPreview.filename}
               </p>
             </div>
@@ -61,13 +61,13 @@ export const PdfPreviewModal: React.FC = () => {
             type="button"
             onClick={closePdfPreview}
             aria-label="Close PDF preview"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#64787B] dark:text-[#9EB0B3] hover:bg-black/5 dark:hover:bg-white/5"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-app-soft hover:bg-app-surface-2"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex-1 bg-[#F6F5F0] dark:bg-[#091819] overflow-hidden">
+        <div className="flex-1 bg-app-bg overflow-hidden">
           {objectUrl ? (
             <iframe
               src={objectUrl}
@@ -75,21 +75,21 @@ export const PdfPreviewModal: React.FC = () => {
               className="w-full h-full border-0"
             />
           ) : (
-            <div className="h-full flex items-center justify-center text-sm text-[#9EB0B3]">
+            <div className="h-full flex items-center justify-center text-sm text-app-soft">
               Preparing PDF preview…
             </div>
           )}
         </div>
 
-        <div className="px-4 py-3 border-t border-[#DFDDD4] dark:border-[#213F45] flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#102326]">
-          <span className="text-xs text-[#64787B] dark:text-[#9EB0B3]">
+        <div className="px-4 py-3 border-t border-app-border flex flex-wrap items-center justify-between gap-3 bg-app-surface">
+          <span className="text-xs text-app-soft">
             {feedback || 'Ready for export or native share.'}
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleDirectDownload}
-              className="min-h-[44px] px-4 rounded-xl border border-[#DFDDD4] dark:border-[#213F45] text-sm font-medium text-[#091819] dark:text-[#ECEAE2] inline-flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5"
+              className="min-h-[44px] px-4 rounded-xl border border-app-border text-sm font-medium text-app-text inline-flex items-center gap-2 hover:bg-app-surface-2 transition-colors"
             >
               <Download className="w-4 h-4" />
               <span>Download</span>
@@ -97,7 +97,7 @@ export const PdfPreviewModal: React.FC = () => {
             <button
               type="button"
               onClick={handleExport}
-              className="min-h-[44px] px-4 rounded-xl bg-[#D8A842] text-[#091819] text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#e3b859]"
+              className="min-h-[44px] px-4 rounded-xl bg-app-accent text-app-accent-fg text-sm font-semibold inline-flex items-center gap-2 hover:bg-app-accent-hover transition-colors"
             >
               <Share2 className="w-4 h-4" />
               <span>Share PDF</span>
