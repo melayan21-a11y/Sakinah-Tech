@@ -176,6 +176,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   const [showAdvancedForm, setShowAdvancedForm] = useState(false);
   const [showClosedIssuesInForm, setShowClosedIssuesInForm] = useState(false);
   const [title, setTitle] = useState('');
+  const [formStationKey, setFormStationKey] = useState<string>('ALL');
   const [assetId, setAssetId] = useState('');
   const [selectedIncidentIds, setSelectedIncidentIds] = useState<string[]>([]);
   const [formTasks, setFormTasks] = useState<WorkOrderTask[]>([]);
@@ -213,13 +214,36 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     return () => clearInterval(id);
   }, [db.workOrders]);
 
+  const resolveStationKeyForAsset = (targetAssetId: string, scopeClientId?: string): string => {
+    if (!targetAssetId) return 'ALL';
+    const found = db.assets.find((a) => a.id === targetAssetId);
+    if (!found) return 'ALL';
+    const clientMatchId = scopeClientId ?? (found.clientId || activeClientId || '');
+    const clientStations = (db.stations || []).filter(
+      (s) => !s.archived && (!clientMatchId || s.clientId === clientMatchId)
+    );
+    if (found.stationId && clientStations.some((s) => s.id === found.stationId)) {
+      return found.stationId;
+    }
+    const trimmedName = (found.stationName || '').trim();
+    if (trimmedName) {
+      const matched = clientStations.find(
+        (s) => s.name.trim().toLowerCase() === trimmedName.toLowerCase()
+      );
+      return matched ? matched.id : `name:${trimmedName.toLowerCase()}`;
+    }
+    return 'UNASSIGNED';
+  };
+
   const openBlankForm = (targetAsset = '', targetIncident = '') => {
     const linkedInc = targetIncident
       ? db.incidents.find((i) => i.id === targetIncident)
       : undefined;
+    const initialAssetId = targetAsset || linkedInc?.assetId || '';
     setEditingWO(null);
     setTitle(linkedInc ? `Troubleshoot: ${linkedInc.title}` : '');
-    setAssetId(targetAsset || linkedInc?.assetId || '');
+    setAssetId(initialAssetId);
+    setFormStationKey(resolveStationKeyForAsset(initialAssetId));
     setSelectedIncidentIds(targetIncident ? [targetIncident] : []);
     setFormTasks(
       linkedInc
@@ -269,6 +293,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     setEditingWO(wo);
     setTitle(wo.title);
     setAssetId(wo.assetId);
+    setFormStationKey(resolveStationKeyForAsset(wo.assetId, wo.clientId));
     setSelectedIncidentIds(getWorkOrderIncidentIds(wo));
     setFormTasks(Array.isArray(wo.tasks) ? wo.tasks : []);
     setFormNewTaskTitle('');
@@ -452,6 +477,82 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   const clientIncidents = db.incidents.filter(
     (i) => !i.archived && (!activeClientId || i.clientId === activeClientId)
   );
+
+  const formClientId = editingWO?.clientId || activeClientId || '';
+  const formStationGroups = useMemo(() => {
+    const scopedAssets = db.assets
+      .filter((a) => !a.archived && (!formClientId || a.clientId === formClientId))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const scopedStations = (db.stations || []).filter(
+      (s) => !s.archived && (!formClientId || s.clientId === formClientId)
+    );
+
+    const groupsMap = new Map<string, {key: string; label: string; assets: typeof scopedAssets}>();
+    const nameToKey = new Map<string, string>();
+
+    for (const st of scopedStations) {
+      groupsMap.set(st.id, {key: st.id, label: st.name, assets: []});
+      const norm = st.name.trim().toLowerCase();
+      if (norm && !nameToKey.has(norm)) {
+        nameToKey.set(norm, st.id);
+      }
+    }
+
+    const unassignedAssets: typeof scopedAssets = [];
+
+    for (const a of scopedAssets) {
+      let targetKey = '';
+      if (a.stationId && groupsMap.has(a.stationId)) {
+        targetKey = a.stationId;
+      } else if (a.stationName?.trim()) {
+        const norm = a.stationName.trim().toLowerCase();
+        targetKey = nameToKey.get(norm) || `name:${norm}`;
+        if (!groupsMap.has(targetKey)) {
+          groupsMap.set(targetKey, {key: targetKey, label: a.stationName.trim(), assets: []});
+          nameToKey.set(norm, targetKey);
+        }
+      }
+
+      if (targetKey && groupsMap.has(targetKey)) {
+        groupsMap.get(targetKey)!.assets.push(a);
+      } else {
+        unassignedAssets.push(a);
+      }
+    }
+
+    const stationsList = Array.from(groupsMap.values()).sort((a, b) =>
+      a.label.localeCompare(b.label)
+    );
+
+    return {scopedAssets, stationsList, unassignedAssets};
+  }, [db.assets, db.stations, formClientId]);
+
+  const filteredFormAssets = useMemo(() => {
+    if (formStationKey === 'ALL') return formStationGroups.scopedAssets;
+    if (formStationKey === 'UNASSIGNED') return formStationGroups.unassignedAssets;
+    return (
+      formStationGroups.stationsList.find((g) => g.key === formStationKey)?.assets ?? []
+    );
+  }, [formStationKey, formStationGroups]);
+
+  const handleFormStationChange = (nextKey: string) => {
+    setFormStationKey(nextKey);
+    if (nextKey === 'ALL') return;
+    const targetAssets =
+      nextKey === 'UNASSIGNED'
+        ? formStationGroups.unassignedAssets
+        : formStationGroups.stationsList.find((g) => g.key === nextKey)?.assets ?? [];
+    if (assetId && !targetAssets.some((a) => a.id === assetId)) {
+      setAssetId('');
+    }
+  };
+
+  const handleFormAssetChange = (nextAssetId: string) => {
+    setAssetId(nextAssetId);
+    if (nextAssetId && formStationKey === 'ALL') {
+      setFormStationKey(resolveStationKeyForAsset(nextAssetId, formClientId));
+    }
+  };
 
   const asset = selectedWO
     ? db.assets.find((a) => a.id === selectedWO.assetId)
@@ -2380,35 +2481,90 @@ ${docs.join('\n') || 'None attached'}`;
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Affected Asset</label>
+                  <label className="block text-xs font-semibold mb-1">Station / Area</label>
                   <select
-                    value={assetId}
-                    onChange={(e) => setAssetId(e.target.value)}
+                    aria-label="Filter asset by station"
+                    value={formStationKey}
+                    onChange={(e) => handleFormStationChange(e.target.value)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
                   >
-                    <option value="">General / Multi-Asset</option>
-                    {clientAssets.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.readableId} — {a.name}
+                    <option value="ALL">
+                      All Stations ({formStationGroups.scopedAssets.length})
+                    </option>
+                    {formStationGroups.stationsList.map((grp) => (
+                      <option key={grp.key} value={grp.key}>
+                        {grp.label} ({grp.assets.length})
                       </option>
                     ))}
+                    {formStationGroups.unassignedAssets.length > 0 && (
+                      <option value="UNASSIGNED">
+                        Unassigned / No Station ({formStationGroups.unassignedAssets.length})
+                      </option>
+                    )}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Service Type</label>
+                  <label className="block text-xs font-semibold mb-1">Affected Asset</label>
                   <select
-                    value={serviceType}
-                    onChange={(e) => setServiceType(e.target.value as ServiceType)}
+                    aria-label="Affected asset"
+                    value={assetId}
+                    onChange={(e) => handleFormAssetChange(e.target.value)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
                   >
-                    {SERVICE_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
+                    <option value="">
+                      {formStationKey !== 'ALL' && formStationKey !== 'UNASSIGNED'
+                        ? `Entire ${formStationGroups.stationsList.find((g) => g.key === formStationKey)?.label || 'Station'} / General`
+                        : 'General / Multi-Asset'}
+                    </option>
+                    {formStationKey === 'ALL' && formStationGroups.stationsList.length > 0 ? (
+                      <>
+                        {formStationGroups.stationsList
+                          .filter((grp) => grp.assets.length > 0)
+                          .map((grp) => (
+                            <optgroup key={grp.key} label={grp.label}>
+                              {grp.assets.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name} — {a.category}{a.model ? ` (${a.model})` : ''} · {a.readableId}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
+                        {formStationGroups.unassignedAssets.length > 0 && (
+                          <optgroup label="Unassigned / No Station">
+                            {formStationGroups.unassignedAssets.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.name} — {a.category}{a.model ? ` (${a.model})` : ''} · {a.readableId}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </>
+                    ) : (
+                      filteredFormAssets.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} — {a.category}{a.model ? ` (${a.model})` : ''} · {a.readableId}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Service Type</label>
+                <select
+                  aria-label="Service type"
+                  value={serviceType}
+                  onChange={(e) => setServiceType(e.target.value as ServiceType)}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                >
+                  {SERVICE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
