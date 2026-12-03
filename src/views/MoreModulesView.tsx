@@ -29,7 +29,9 @@ import {
 import {CloudSyncCard} from '../components/CloudSyncCard';
 import {PWAInstallButton} from '../components/PWAInstallButton';
 import {SakinahWordmark} from '../components/SakinahLogo';
+import {GroupedAssetOptions, StationAssetSelector} from '../components/StationAssetSelector';
 import {StatusLabel} from '../components/StatusText';
+import {getAssetStationLabel} from '../utils/stationGrouping';
 import {useOps} from '../context/OpsContext';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
 import {
@@ -299,7 +301,6 @@ const MaintenanceModule: React.FC<{
     computeNextDueDate(new Date().toISOString().slice(0, 10), 'Monthly')
   );
 
-  const clientAssets = db.assets.filter((a) => !a.archived && (!activeClientId || a.clientId === activeClientId));
   const schedules = db.maintenanceSchedules.filter(
     (m) => !m.archived && (!activeClientId || m.clientId === activeClientId)
   );
@@ -340,11 +341,9 @@ const MaintenanceModule: React.FC<{
 
       <form onSubmit={handleAdd} className={designLayout === 'tiles' ? 'ops-panel p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-4 gap-3' : 'border-y border-app-border py-4 grid grid-cols-1 sm:grid-cols-4 gap-3'}>
         <input type="text" required value={maintenanceType} onChange={(e) => setMaintenanceType(e.target.value)} placeholder="e.g. Clean PC dust filters & inspect USB" className="sm:col-span-2 min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text" />
-        <select value={assetId} onChange={(e) => setAssetId(e.target.value)} className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text">
+        <select aria-label="Maintenance asset" value={assetId} onChange={(e) => setAssetId(e.target.value)} className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text">
           <option value="">All / General</option>
-          {clientAssets.map((a) => (
-            <option key={a.id} value={a.id}>{a.readableId} — {a.name}</option>
-          ))}
+          <GroupedAssetOptions assets={db.assets} stations={db.stations} clientId={activeClientId} />
         </select>
         <div className="flex gap-2">
           <select
@@ -372,13 +371,14 @@ const MaintenanceModule: React.FC<{
         ) : (
           schedules.map((m) => {
             const asset = db.assets.find((a) => a.id === m.assetId);
+            const assetStation = getAssetStationLabel(asset, db.stations);
             const state = evaluateMaintenanceStatus(m);
             return (
               <div key={m.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-app-text">{m.maintenanceType}</p>
                   <p className="text-xs text-app-soft font-mono-tabular mt-0.5">
-                    {m.readableId} · {asset?.name || 'General'} · {m.frequency} · Due {m.nextDueDate}
+                    {m.readableId} · {assetStation ? `${assetStation} · ` : ''}{asset?.name || 'General'} · {m.frequency} · Due {m.nextDueDate}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -407,6 +407,7 @@ const DocumentsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<DocumentCategory>('Manufacturer Manual');
   const [manufacturer, setManufacturer] = useState('');
+  const [docStationKey, setDocStationKey] = useState('ALL');
   const [assetId, setAssetId] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [contentText, setContentText] = useState('');
@@ -415,9 +416,6 @@ const DocumentsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
   const [fetchingUrl, setFetchingUrl] = useState(false);
   const [fetchMsg, setFetchMsg] = useState('');
 
-  const clientAssets = db.assets.filter(
-    (a) => !a.archived && (!activeClientId || a.clientId === activeClientId)
-  );
   const docs = db.documents.filter((d) => !d.archived && (!activeClientId || d.clientId === activeClientId));
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -502,6 +500,7 @@ const DocumentsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
     });
     setTitle('');
     setManufacturer('');
+    setDocStationKey('ALL');
     setAssetId('');
     setSourceUrl('');
     setContentText('');
@@ -546,21 +545,28 @@ const DocumentsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
         </div>
         {fetchMsg && <p className="text-xs font-semibold text-app-info">{fetchMsg}</p>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input type="text" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Document title" className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text" />
           <select value={category} onChange={(e) => setCategory(e.target.value as DocumentCategory)} className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text">
             {(['Manufacturer Manual', 'Manufacturer Support Email', 'Troubleshooting Guide', 'Warranty Document', 'Configuration Guide', 'Photo / Screenshot', 'Other'] as const).map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
-          <select value={assetId} onChange={(e) => setAssetId(e.target.value)} aria-label="Link to asset" className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text">
-            <option value="">General / Unlinked</option>
-            {clientAssets.map((a) => (
-              <option key={a.id} value={a.id}>{a.readableId} — {a.name}</option>
-            ))}
-          </select>
           <input type="text" value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} placeholder="Manufacturer" className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text" />
         </div>
+        <StationAssetSelector
+          assets={db.assets}
+          stations={db.stations}
+          clientId={activeClientId}
+          stationKey={docStationKey}
+          onStationKeyChange={setDocStationKey}
+          assetId={assetId}
+          onAssetIdChange={setAssetId}
+          assetLabel="Link to Asset"
+          generalOptionLabel="General / Unlinked"
+          stationWholeOptionSuffix="General"
+          inputClassName="w-full min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text"
+        />
         <textarea rows={3} value={contentText} onChange={(e) => setContentText(e.target.value)} placeholder="Paste support email text, troubleshooting steps, or notes..." className="w-full p-3 rounded-lg border border-app-border bg-app-bg text-sm text-app-text" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="min-h-[40px] px-4 rounded-lg border border-dashed border-app-border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer text-app-text hover:border-app-accent transition-colors">
@@ -577,6 +583,7 @@ const DocumentsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
       <div className={designLayout === 'tiles' ? 'space-y-3' : 'divide-y divide-app-border/75 border-b border-app-border'}>
         {docs.map((doc) => {
           const linkedAsset = doc.assetId ? db.assets.find((a) => a.id === doc.assetId) : undefined;
+          const linkedStation = getAssetStationLabel(linkedAsset, db.stations);
           const isPdf = doc.attachment?.mimeType?.toLowerCase().includes('pdf');
           return (
             <div key={doc.id} className={designLayout === 'tiles' ? 'ops-panel p-4 sm:px-5 space-y-2' : 'py-4 space-y-2'}>
@@ -593,7 +600,8 @@ const DocumentsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
                       onClick={() => navigateToAsset(linkedAsset.id)}
                       className="text-xs font-semibold text-app-info hover:underline mt-0.5"
                     >
-                      {linkedAsset.readableId} — {linkedAsset.name}
+                      {linkedStation ? `${linkedStation} · ` : ''}
+                      {linkedAsset.name} ({linkedAsset.readableId})
                     </button>
                   )}
                 </div>

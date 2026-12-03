@@ -26,6 +26,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {GroupedAssetOptions, StationAssetSelector} from '../components/StationAssetSelector';
 import {StatusLabel} from '../components/StatusText';
 import {useOps} from '../context/OpsContext';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
@@ -56,6 +57,10 @@ import {
 import {compressImageFile, formatDateTime} from '../utils/exportHelpers';
 import {createUuid} from '../utils/idGenerator';
 import {generateWorkOrderPdf} from '../utils/pdfGenerator';
+import {
+  getAssetStationLabel,
+  resolveStationKeyForAsset,
+} from '../utils/stationGrouping';
 
 interface WorkOrdersViewProps {
   externalCreateTrigger?: number;
@@ -214,27 +219,6 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     return () => clearInterval(id);
   }, [db.workOrders]);
 
-  const resolveStationKeyForAsset = (targetAssetId: string, scopeClientId?: string): string => {
-    if (!targetAssetId) return 'ALL';
-    const found = db.assets.find((a) => a.id === targetAssetId);
-    if (!found) return 'ALL';
-    const clientMatchId = scopeClientId ?? (found.clientId || activeClientId || '');
-    const clientStations = (db.stations || []).filter(
-      (s) => !s.archived && (!clientMatchId || s.clientId === clientMatchId)
-    );
-    if (found.stationId && clientStations.some((s) => s.id === found.stationId)) {
-      return found.stationId;
-    }
-    const trimmedName = (found.stationName || '').trim();
-    if (trimmedName) {
-      const matched = clientStations.find(
-        (s) => s.name.trim().toLowerCase() === trimmedName.toLowerCase()
-      );
-      return matched ? matched.id : `name:${trimmedName.toLowerCase()}`;
-    }
-    return 'UNASSIGNED';
-  };
-
   const openBlankForm = (targetAsset = '', targetIncident = '') => {
     const linkedInc = targetIncident
       ? db.incidents.find((i) => i.id === targetIncident)
@@ -243,7 +227,9 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     setEditingWO(null);
     setTitle(linkedInc ? `Troubleshoot: ${linkedInc.title}` : '');
     setAssetId(initialAssetId);
-    setFormStationKey(resolveStationKeyForAsset(initialAssetId));
+    setFormStationKey(
+      resolveStationKeyForAsset(db.assets, db.stations, initialAssetId, activeClientId)
+    );
     setSelectedIncidentIds(targetIncident ? [targetIncident] : []);
     setFormTasks(
       linkedInc
@@ -293,7 +279,9 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     setEditingWO(wo);
     setTitle(wo.title);
     setAssetId(wo.assetId);
-    setFormStationKey(resolveStationKeyForAsset(wo.assetId, wo.clientId));
+    setFormStationKey(
+      resolveStationKeyForAsset(db.assets, db.stations, wo.assetId, wo.clientId)
+    );
     setSelectedIncidentIds(getWorkOrderIncidentIds(wo));
     setFormTasks(Array.isArray(wo.tasks) ? wo.tasks : []);
     setFormNewTaskTitle('');
@@ -479,84 +467,11 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   );
 
   const formClientId = editingWO?.clientId || activeClientId || '';
-  const formStationGroups = useMemo(() => {
-    const scopedAssets = db.assets
-      .filter((a) => !a.archived && (!formClientId || a.clientId === formClientId))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const scopedStations = (db.stations || []).filter(
-      (s) => !s.archived && (!formClientId || s.clientId === formClientId)
-    );
-
-    const groupsMap = new Map<string, {key: string; label: string; assets: typeof scopedAssets}>();
-    const nameToKey = new Map<string, string>();
-
-    for (const st of scopedStations) {
-      groupsMap.set(st.id, {key: st.id, label: st.name, assets: []});
-      const norm = st.name.trim().toLowerCase();
-      if (norm && !nameToKey.has(norm)) {
-        nameToKey.set(norm, st.id);
-      }
-    }
-
-    const unassignedAssets: typeof scopedAssets = [];
-
-    for (const a of scopedAssets) {
-      let targetKey = '';
-      if (a.stationId && groupsMap.has(a.stationId)) {
-        targetKey = a.stationId;
-      } else if (a.stationName?.trim()) {
-        const norm = a.stationName.trim().toLowerCase();
-        targetKey = nameToKey.get(norm) || `name:${norm}`;
-        if (!groupsMap.has(targetKey)) {
-          groupsMap.set(targetKey, {key: targetKey, label: a.stationName.trim(), assets: []});
-          nameToKey.set(norm, targetKey);
-        }
-      }
-
-      if (targetKey && groupsMap.has(targetKey)) {
-        groupsMap.get(targetKey)!.assets.push(a);
-      } else {
-        unassignedAssets.push(a);
-      }
-    }
-
-    const stationsList = Array.from(groupsMap.values()).sort((a, b) =>
-      a.label.localeCompare(b.label)
-    );
-
-    return {scopedAssets, stationsList, unassignedAssets};
-  }, [db.assets, db.stations, formClientId]);
-
-  const filteredFormAssets = useMemo(() => {
-    if (formStationKey === 'ALL') return formStationGroups.scopedAssets;
-    if (formStationKey === 'UNASSIGNED') return formStationGroups.unassignedAssets;
-    return (
-      formStationGroups.stationsList.find((g) => g.key === formStationKey)?.assets ?? []
-    );
-  }, [formStationKey, formStationGroups]);
-
-  const handleFormStationChange = (nextKey: string) => {
-    setFormStationKey(nextKey);
-    if (nextKey === 'ALL') return;
-    const targetAssets =
-      nextKey === 'UNASSIGNED'
-        ? formStationGroups.unassignedAssets
-        : formStationGroups.stationsList.find((g) => g.key === nextKey)?.assets ?? [];
-    if (assetId && !targetAssets.some((a) => a.id === assetId)) {
-      setAssetId('');
-    }
-  };
-
-  const handleFormAssetChange = (nextAssetId: string) => {
-    setAssetId(nextAssetId);
-    if (nextAssetId && formStationKey === 'ALL') {
-      setFormStationKey(resolveStationKeyForAsset(nextAssetId, formClientId));
-    }
-  };
 
   const asset = selectedWO
     ? db.assets.find((a) => a.id === selectedWO.assetId)
     : undefined;
+  const assetStationLabel = getAssetStationLabel(asset, db.stations);
   const linkedIncidentIds = selectedWO ? getWorkOrderIncidentIds(selectedWO) : [];
   const linkedIncidents: Incident[] = linkedIncidentIds
     .map((id) => db.incidents.find((i) => i.id === id))
@@ -1175,7 +1090,8 @@ ${docs.join('\n') || 'None attached'}`;
                       onClick={() => navigateToAsset(asset.id)}
                       className="font-semibold text-app-info hover:underline text-left"
                     >
-                      {asset.readableId} — {asset.name}
+                      {assetStationLabel ? `${assetStationLabel} · ` : ''}
+                      {asset.name} ({asset.readableId})
                     </button>
                   )}
                   <span className="text-app-soft">
@@ -1655,12 +1571,12 @@ ${docs.join('\n') || 'None attached'}`;
                       onChange={(e) => setNewTaskAssetId(e.target.value)}
                       className="min-h-[40px] px-3 rounded-xl border border-app-border bg-app-surface text-xs"
                     >
-                      <option value="">{asset ? `Default: ${asset.readableId}` : 'Any Asset'}</option>
-                      {clientAssets.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.readableId} — {a.name}
-                        </option>
-                      ))}
+                      <option value="">{asset ? `Default: ${asset.name}` : 'Any Asset'}</option>
+                      <GroupedAssetOptions
+                        assets={db.assets}
+                        stations={db.stations}
+                        clientId={selectedWO.clientId || activeClientId || ''}
+                      />
                     </select>
                     <select
                       aria-label="Task linked issue"
@@ -2335,6 +2251,7 @@ ${docs.join('\n') || 'None attached'}`;
               <div className="lg:border-r border-app-border lg:pr-2 divide-y divide-app-border/75 lg:max-h-[calc(100vh-220px)] lg:overflow-y-auto">
                 {filteredWOs.map((wo) => {
                   const woAsset = db.assets.find((a) => a.id === wo.assetId);
+                  const woStation = getAssetStationLabel(woAsset, db.stations);
                   const secs = calculateElapsedSeconds(wo, nowTick);
                   const issueCount = getWorkOrderIncidentIds(wo).length;
                   return (
@@ -2347,7 +2264,7 @@ ${docs.join('\n') || 'None attached'}`;
                       <div className="min-w-0">
                         <p className="text-sm font-semibold truncate group-hover:text-app-accent-text transition-colors">{wo.title}</p>
                         <p className="text-xs text-app-soft mt-0.5 font-mono-tabular truncate">
-                          {wo.readableId} · {woAsset ? woAsset.name : 'General'}
+                          {wo.readableId} · {woStation ? `${woStation} · ` : ''}{woAsset ? woAsset.name : 'General'}
                           {issueCount > 0 ? ` · ${issueCount} iss` : ''} · {formatDuration(secs)}
                         </p>
                       </div>
@@ -2360,6 +2277,7 @@ ${docs.join('\n') || 'None attached'}`;
                 const previewWo = filteredWOs[0];
                 if (!previewWo) return null;
                 const previewAsset = db.assets.find((a) => a.id === previewWo.assetId);
+                const previewStation = getAssetStationLabel(previewAsset, db.stations);
                 const previewSecs = calculateElapsedSeconds(previewWo, nowTick);
                 const previewIssues = getWorkOrderIncidentIds(previewWo);
                 const previewTasks = summarizeWorkOrderTasks(previewWo);
@@ -2372,7 +2290,8 @@ ${docs.join('\n') || 'None attached'}`;
                         </p>
                         <h2 className="font-display text-lg font-bold mt-1 text-app-text">{previewWo.title}</h2>
                         <p className="text-xs text-app-soft mt-1 font-mono-tabular">
-                          {previewAsset ? `${previewAsset.readableId} — ${previewAsset.name}` : 'General'} · {formatDuration(previewSecs)} onsite ·{' '}
+                          {previewStation ? `${previewStation} · ` : ''}
+                          {previewAsset ? `${previewAsset.name} (${previewAsset.readableId})` : 'General'} · {formatDuration(previewSecs)} onsite ·{' '}
                           {previewIssues.length} issue{previewIssues.length === 1 ? '' : 's'} · {previewTasks.resolved}/{previewTasks.total} tasks
                         </p>
                       </div>
@@ -2402,6 +2321,7 @@ ${docs.join('\n') || 'None attached'}`;
             <div className={designLayout === 'tiles' ? 'ops-panel overflow-hidden divide-y divide-app-border' : 'border-y border-app-border divide-y divide-app-border/75'}>
               {filteredWOs.map((wo) => {
                 const woAsset = db.assets.find((a) => a.id === wo.assetId);
+                const woStation = getAssetStationLabel(woAsset, db.stations);
                 const secs = calculateElapsedSeconds(wo, nowTick);
                 const issueCount = getWorkOrderIncidentIds(wo).length;
                 const tSum = summarizeWorkOrderTasks(wo);
@@ -2419,7 +2339,7 @@ ${docs.join('\n') || 'None attached'}`;
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate group-hover:text-app-accent-text transition-colors">{wo.title}</p>
                       <p className="text-xs text-app-soft mt-1 font-mono-tabular truncate">
-                        {wo.readableId} · {wo.serviceType} · {woAsset ? woAsset.name : 'General'}
+                        {wo.readableId} · {wo.serviceType} · {woStation ? `${woStation} · ` : ''}{woAsset ? woAsset.name : 'General'}
                         {issueCount > 0 ? ` · ${issueCount} issue${issueCount === 1 ? '' : 's'}` : ''}
                         {tSum.total > 0 ? ` · ${tSum.resolved}/${tSum.total} tasks` : ''} ·{' '}
                         {formatDuration(secs)}
@@ -2460,7 +2380,8 @@ ${docs.join('\n') || 'None attached'}`;
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-4">
+            <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {formError && (
                 <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500">
                   {formError}
@@ -2479,77 +2400,17 @@ ${docs.join('\n') || 'None attached'}`;
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Station / Area</label>
-                  <select
-                    aria-label="Filter asset by station"
-                    value={formStationKey}
-                    onChange={(e) => handleFormStationChange(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  >
-                    <option value="ALL">
-                      All Stations ({formStationGroups.scopedAssets.length})
-                    </option>
-                    {formStationGroups.stationsList.map((grp) => (
-                      <option key={grp.key} value={grp.key}>
-                        {grp.label} ({grp.assets.length})
-                      </option>
-                    ))}
-                    {formStationGroups.unassignedAssets.length > 0 && (
-                      <option value="UNASSIGNED">
-                        Unassigned / No Station ({formStationGroups.unassignedAssets.length})
-                      </option>
-                    )}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Affected Asset</label>
-                  <select
-                    aria-label="Affected asset"
-                    value={assetId}
-                    onChange={(e) => handleFormAssetChange(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  >
-                    <option value="">
-                      {formStationKey !== 'ALL' && formStationKey !== 'UNASSIGNED'
-                        ? `Entire ${formStationGroups.stationsList.find((g) => g.key === formStationKey)?.label || 'Station'} / General`
-                        : 'General / Multi-Asset'}
-                    </option>
-                    {formStationKey === 'ALL' && formStationGroups.stationsList.length > 0 ? (
-                      <>
-                        {formStationGroups.stationsList
-                          .filter((grp) => grp.assets.length > 0)
-                          .map((grp) => (
-                            <optgroup key={grp.key} label={grp.label}>
-                              {grp.assets.map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name} — {a.category}{a.model ? ` (${a.model})` : ''} · {a.readableId}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                        {formStationGroups.unassignedAssets.length > 0 && (
-                          <optgroup label="Unassigned / No Station">
-                            {formStationGroups.unassignedAssets.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name} — {a.category}{a.model ? ` (${a.model})` : ''} · {a.readableId}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </>
-                    ) : (
-                      filteredFormAssets.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name} — {a.category}{a.model ? ` (${a.model})` : ''} · {a.readableId}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
-              </div>
+              <StationAssetSelector
+                assets={db.assets}
+                stations={db.stations}
+                clientId={formClientId}
+                stationKey={formStationKey}
+                onStationKeyChange={setFormStationKey}
+                assetId={assetId}
+                onAssetIdChange={setAssetId}
+                generalOptionLabel="General / Multi-Asset"
+                stationWholeOptionSuffix="General"
+              />
 
               <div>
                 <label className="block text-xs font-semibold mb-1">Service Type</label>
@@ -2665,10 +2526,10 @@ ${docs.join('\n') || 'None attached'}`;
                 <button
                   type="button"
                   onClick={() => setShowAdvancedForm((v) => !v)}
-                  className="w-full min-h-[40px] flex items-center justify-between text-xs font-semibold text-app-soft hover:text-app-text"
+                  className="w-full min-h-[40px] flex items-center justify-between gap-2 text-left text-xs font-semibold text-app-soft hover:text-app-text"
                 >
                   <span>More options — status, tasks, time & detailed notes</span>
-                  <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedForm ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${showAdvancedForm ? 'rotate-180' : ''}`} />
                 </button>
 
                 {showAdvancedForm && (
@@ -2824,17 +2685,19 @@ ${docs.join('\n') || 'None attached'}`;
                 )}
               </div>
 
-              <div className="pt-3 border-t border-app-border flex justify-end gap-2">
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-app-border bg-app-surface-2/30 flex justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
-                  className="min-h-[44px] px-4 rounded-xl border border-app-border text-sm"
+                  className="min-h-[42px] px-4 rounded-xl border border-app-border text-sm"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold"
+                  className="min-h-[42px] px-5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold"
                 >
                   {editingWO ? 'Save Work Order' : 'Create Work Order'}
                 </button>

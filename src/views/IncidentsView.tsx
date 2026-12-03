@@ -3,13 +3,16 @@ import {
   ArrowLeft,
   Bot,
   Camera,
+  Check,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Download,
   Edit3,
   ExternalLink,
   FileText,
+  MoreHorizontal,
   Plus,
   Search,
   SlidersHorizontal,
@@ -17,6 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {StationAssetSelector} from '../components/StationAssetSelector';
 import {StatusLabel} from '../components/StatusText';
 import {useOps} from '../context/OpsContext';
 import {
@@ -34,6 +38,11 @@ import {dataUrlToBlob, isSafeExternalUrl} from '../utils/docSearchHelpers';
 import {compressImageFile, formatDateTime} from '../utils/exportHelpers';
 import {createUuid} from '../utils/idGenerator';
 import {generateIncidentPdf} from '../utils/pdfGenerator';
+import {
+  buildStationAssetGroups,
+  getAssetStationLabel,
+  resolveStationKeyForAsset,
+} from '../utils/stationGrouping';
 
 interface IncidentsViewProps {
   externalCreateTrigger?: number;
@@ -65,17 +74,35 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('OPEN');
   const [severityFilter, setSeverityFilter] = useState<string>('ALL');
+  const [stationFilter, setStationFilter] = useState<string>('ALL');
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [showMoreFormFields, setShowMoreFormFields] = useState(false);
   const [editingIncident, setEditingIncident] = useState<Incident | null>(null);
   const [statusNote, setStatusNote] = useState('');
   const [pendingCloseConfirm, setPendingCloseConfirm] = useState(false);
   const [pendingDeleteIncident, setPendingDeleteIncident] = useState<Incident | null>(null);
   const [deletingIncident, setDeletingIncident] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+
+  // Inline detail editor state (no edit modal detour needed)
+  const [detailSymptoms, setDetailSymptoms] = useState('');
+  const [detailFindings, setDetailFindings] = useState('');
+  const [detailSuspected, setDetailSuspected] = useState('');
+  const [detailConfirmed, setDetailConfirmed] = useState('');
+  const [detailConfidence, setDetailConfidence] = useState<RootCauseConfidence>('Unverified');
+  const [detailResolution, setDetailResolution] = useState('');
+  const [detailDescription, setDetailDescription] = useState('');
+  const [detailImpact, setDetailImpact] = useState('');
+  const [detailReportedBy, setDetailReportedBy] = useState('');
+  const [showDetailContext, setShowDetailContext] = useState(false);
+  const [detailSavedFlash, setDetailSavedFlash] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
   // Form fields
   const [title, setTitle] = useState('');
+  const [formStationKey, setFormStationKey] = useState<string>('ALL');
   const [assetId, setAssetId] = useState('');
   const [severity, setSeverity] = useState<IncidentSeverity>('Medium');
   const [reportedBy, setReportedBy] = useState('');
@@ -96,6 +123,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     setEditingIncident(null);
     setTitle('');
     setAssetId(targetAssetId);
+    setFormStationKey(
+      resolveStationKeyForAsset(db.assets, db.stations, targetAssetId, activeClientId)
+    );
     setSeverity('Medium');
     setReportedBy('');
     setCustomerImpact('');
@@ -108,6 +138,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     setResolution('');
     setAttachments([]);
     setIncludeAssetGuide(true);
+    setShowMoreFormFields(false);
     setFormError('');
     setShowForm(true);
   };
@@ -123,6 +154,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     setEditingIncident(inc);
     setTitle(inc.title);
     setAssetId(inc.assetId);
+    setFormStationKey(
+      resolveStationKeyForAsset(db.assets, db.stations, inc.assetId, inc.clientId)
+    );
     setSeverity(inc.severity);
     setReportedBy(inc.reportedBy);
     setCustomerImpact(inc.customerImpact);
@@ -134,6 +168,18 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     setRootCauseConfidence(inc.rootCauseConfidence);
     setResolution(inc.resolution);
     setAttachments(inc.attachments);
+    setShowMoreFormFields(
+      Boolean(
+        inc.description ||
+          inc.customerImpact ||
+          (inc.reportedBy && inc.reportedBy !== 'Technician') ||
+          inc.diagnosticFindings ||
+          inc.suspectedCause ||
+          inc.confirmedRootCause ||
+          inc.rootCauseConfidence !== 'Unverified' ||
+          inc.resolution
+      )
+    );
     setFormError('');
     setShowForm(true);
   };
@@ -212,6 +258,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     setSelectedIncidentId(saved.id);
   };
 
+  const stationGroups = useMemo(
+    () => buildStationAssetGroups(db.assets, db.stations, activeClientId),
+    [db.assets, db.stations, activeClientId]
+  );
+
   const filteredIncidents = useMemo(() => {
     const q = search.trim().toLowerCase();
     return db.incidents
@@ -221,6 +272,15 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         if (statusFilter === 'OPEN' && (inc.status === 'Resolved' || inc.status === 'Closed')) return false;
         if (statusFilter !== 'ALL' && statusFilter !== 'OPEN' && inc.status !== statusFilter) return false;
         if (severityFilter !== 'ALL' && inc.severity !== severityFilter) return false;
+        if (stationFilter !== 'ALL') {
+          const resolvedKey = resolveStationKeyForAsset(
+            db.assets,
+            db.stations,
+            inc.assetId,
+            activeClientId
+          );
+          if (!inc.assetId || resolvedKey !== stationFilter) return false;
+        }
         if (!q) return true;
         return (
           inc.readableId.toLowerCase().includes(q) ||
@@ -230,19 +290,76 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         );
       })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [db.incidents, activeClientId, statusFilter, severityFilter, search]);
+  }, [db.incidents, db.assets, db.stations, activeClientId, statusFilter, severityFilter, stationFilter, search]);
 
   const selectedIncident = selectedIncidentId
     ? db.incidents.find((i) => i.id === selectedIncidentId) || null
     : null;
 
-  const clientAssets = db.assets.filter(
-    (a) => !a.archived && (!activeClientId || a.clientId === activeClientId)
+  React.useEffect(() => {
+    setShowActionsMenu(false);
+    setDetailSavedFlash(false);
+    setDetailError('');
+    setDetailSymptoms(selectedIncident?.symptoms || '');
+    setDetailFindings(selectedIncident?.diagnosticFindings || '');
+    setDetailSuspected(selectedIncident?.suspectedCause || '');
+    setDetailConfirmed(selectedIncident?.confirmedRootCause || '');
+    setDetailConfidence(selectedIncident?.rootCauseConfidence || 'Unverified');
+    setDetailResolution(selectedIncident?.resolution || '');
+    setDetailDescription(selectedIncident?.description || '');
+    setDetailImpact(selectedIncident?.customerImpact || '');
+    setDetailReportedBy(selectedIncident?.reportedBy || '');
+    setShowDetailContext(
+      Boolean(
+        selectedIncident?.description ||
+          selectedIncident?.customerImpact ||
+          (selectedIncident?.reportedBy && selectedIncident.reportedBy !== 'Technician')
+      )
+    );
+  }, [selectedIncidentId, selectedIncident?.updatedAt]);
+
+  const detailDirty = Boolean(
+    selectedIncident &&
+      selectedIncident.status !== 'Closed' &&
+      (detailSymptoms !== (selectedIncident.symptoms || '') ||
+        detailFindings !== (selectedIncident.diagnosticFindings || '') ||
+        detailSuspected !== (selectedIncident.suspectedCause || '') ||
+        detailConfirmed !== (selectedIncident.confirmedRootCause || '') ||
+        detailConfidence !== (selectedIncident.rootCauseConfidence || 'Unverified') ||
+        detailResolution !== (selectedIncident.resolution || '') ||
+        detailDescription !== (selectedIncident.description || '') ||
+        detailImpact !== (selectedIncident.customerImpact || '') ||
+        detailReportedBy !== (selectedIncident.reportedBy || ''))
   );
+
+  const handleSaveInlineDetail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedIncident || selectedIncident.status === 'Closed') return;
+    if (detailConfidence === 'Confirmed' && !detailConfirmed.trim()) {
+      setDetailError('Enter the confirmed root cause before setting confidence to Confirmed.');
+      return;
+    }
+    setDetailError('');
+    await saveIncident({
+      ...selectedIncident,
+      symptoms: detailSymptoms.trim(),
+      diagnosticFindings: detailFindings.trim(),
+      suspectedCause: detailSuspected.trim(),
+      confirmedRootCause: detailConfirmed.trim(),
+      rootCauseConfidence: detailConfidence,
+      resolution: detailResolution.trim(),
+      description: detailDescription.trim(),
+      customerImpact: detailImpact.trim(),
+      reportedBy: detailReportedBy.trim() || 'Technician',
+    });
+    setDetailSavedFlash(true);
+    setTimeout(() => setDetailSavedFlash(false), 2000);
+  };
 
   const asset = selectedIncident
     ? db.assets.find((a) => a.id === selectedIncident.assetId)
     : undefined;
+  const assetStationLabel = getAssetStationLabel(asset, db.stations);
   const client = selectedIncident
     ? db.clients.find((c) => c.id === selectedIncident.clientId)
     : undefined;
@@ -371,72 +488,94 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     <>
       {selectedIncident ? (
         <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setSelectedIncidentId(null)}
-            className="min-h-[38px] px-3 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+            className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Issues</span>
+            <span className="sm:hidden">Back</span>
+            <span className="hidden sm:inline">Issues</span>
           </button>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onAskAiAboutIncident(selectedIncident)}
-              className="min-h-[38px] px-3.5 rounded-lg border border-app-info/40 bg-app-info/10 text-app-info text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-app-info/15 transition-colors"
+              className="min-h-[40px] px-3 rounded-lg border border-app-info/40 bg-app-info/10 text-app-info text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-app-info/15 transition-colors whitespace-nowrap"
             >
               <Bot className="w-4 h-4" />
-              <span>Troubleshoot AI</span>
+              <span>AI Help</span>
             </button>
-            <button
-              type="button"
-              onClick={handlePdf}
-              className="min-h-[38px] px-3.5 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <FileText className="w-4 h-4 text-app-accent-text" />
-              <span>Export PDF</span>
-            </button>
-            <button
-              type="button"
-              disabled={selectedIncident.status === 'Closed'}
-              title={
-                selectedIncident.status === 'Closed'
-                  ? 'Closed issues are locked for audit integrity'
-                  : undefined
-              }
-              onClick={() => openEditForm(selectedIncident)}
-              className="min-h-[38px] px-3.5 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-            >
-              <Edit3 className="w-4 h-4" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDeleteError('');
-                setPendingDeleteIncident(selectedIncident);
-              }}
-              className="min-h-[38px] px-3.5 rounded-lg border border-app-border bg-app-surface text-xs font-semibold text-app-soft hover:text-rose-500 hover:border-rose-500/40 inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>Delete</span>
-            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowActionsMenu((v) => !v)}
+                aria-expanded={showActionsMenu}
+                aria-label="More issue actions"
+                className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+                <span className="hidden sm:inline">More</span>
+              </button>
+              {showActionsMenu && (
+                <div className="absolute right-0 mt-1.5 w-48 rounded-xl border border-app-border bg-app-surface shadow-xl z-30 py-1 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowActionsMenu(false);
+                      handlePdf();
+                    }}
+                    className="w-full min-h-[40px] px-3.5 text-left text-xs font-medium hover:bg-app-surface-2 flex items-center gap-2"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-app-accent-text" />
+                    <span>Export PDF Report</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedIncident.status === 'Closed'}
+                    onClick={() => {
+                      setShowActionsMenu(false);
+                      openEditForm(selectedIncident);
+                    }}
+                    className="w-full min-h-[40px] px-3.5 text-left text-xs font-medium hover:bg-app-surface-2 flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-app-soft" />
+                    <span>Edit All Details</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowActionsMenu(false);
+                      setDeleteError('');
+                      setPendingDeleteIncident(selectedIncident);
+                    }}
+                    className="w-full min-h-[40px] px-3.5 text-left text-xs font-medium text-rose-500 hover:bg-rose-500/10 flex items-center gap-2"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Issue</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => onCreateWorkOrderFromIncident(selectedIncident)}
-              className="min-h-[38px] px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[40px] px-3.5 sm:px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <ClipboardList className="w-4 h-4" />
-              <span>Create Work Order</span>
+              <span className="sm:hidden">New WO</span>
+              <span className="hidden sm:inline">Create Work Order</span>
             </button>
           </div>
         </div>
 
-        {/* Summary Section */}
+        {/* Summary Header */}
         <div className={designLayout === 'tiles' ? 'ops-panel overflow-hidden' : 'border-y border-app-border overflow-hidden'}>
-          <div className={designLayout === 'tiles' ? 'p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3' : 'py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3'}>
+          <div className={designLayout === 'tiles' ? 'p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3' : 'py-4 sm:py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3'}>
             <div>
               <p className="text-xs font-mono-tabular text-app-soft">
                 {selectedIncident.readableId} · Reported {formatDateTime(selectedIncident.reportedAt, db.settings.timeZone, db.settings.dateFormat)}
@@ -447,13 +586,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => navigateToAsset(asset.id)}
-                  className="mt-1 text-xs font-semibold text-app-info hover:underline"
+                  className="mt-1.5 text-xs font-semibold text-app-info hover:underline text-left"
                 >
-                  Affected Asset: {asset.readableId} — {asset.name}
+                  {assetStationLabel ? `${assetStationLabel} · ` : ''}
+                  {asset.name} ({asset.readableId})
                 </button>
               ) : (
-                <p className="mt-1 text-xs text-app-accent-text">
-                  No specific physical asset linked yet (assign via Edit after onsite audit).
+                <p className="mt-1.5 text-xs text-app-accent-text">
+                  No specific physical asset linked yet (assign via More → Edit All Details).
                 </p>
               )}
             </div>
@@ -463,48 +603,196 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 border-t border-app-border">
-            <div className="p-4 sm:p-5 md:border-r md:border-b border-app-border">
-              <p className="font-kicker text-app-soft">Problem Description & Impact</p>
-              <p className="text-sm mt-1.5 whitespace-pre-wrap">
-                {selectedIncident.description || '—'}
-              </p>
-              {selectedIncident.customerImpact && (
-                <p className="text-xs text-app-soft mt-2">
-                  Impact: {selectedIncident.customerImpact}
+          {/* Inline Diagnostics, Root Cause & Resolution (No Edit Modal Needed) */}
+          <form
+            onSubmit={handleSaveInlineDetail}
+            className="border-t border-app-border p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">Symptoms, Diagnostics &amp; Resolution</h2>
+                <p className="text-xs text-app-soft">
+                  {selectedIncident.status === 'Closed'
+                    ? 'Closed issue is locked for audit integrity.'
+                    : 'Update findings and root cause right here as you troubleshoot'}
                 </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {detailSavedFlash && (
+                  <span className="text-xs font-semibold text-emerald-500 inline-flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5" />
+                    Saved
+                  </span>
+                )}
+                {detailDirty && (
+                  <button
+                    type="submit"
+                    className="min-h-[36px] px-3.5 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold"
+                  >
+                    Save Notes
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {detailError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500">
+                {detailError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Observed Symptoms
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={selectedIncident.status === 'Closed'}
+                  value={detailSymptoms}
+                  onChange={(e) => setDetailSymptoms(e.target.value)}
+                  placeholder="Error codes, flickering, intermittent disconnects..."
+                  className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Diagnostic Findings (Verified)
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={selectedIncident.status === 'Closed'}
+                  value={detailFindings}
+                  onChange={(e) => setDetailFindings(e.target.value)}
+                  placeholder="Actual measurements or test observations..."
+                  className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Suspected Cause (Unconfirmed)
+                </label>
+                <input
+                  type="text"
+                  disabled={selectedIncident.status === 'Closed'}
+                  value={detailSuspected}
+                  onChange={(e) => setDetailSuspected(e.target.value)}
+                  placeholder="Working hypothesis..."
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-app-soft mb-1">
+                    Confidence
+                  </label>
+                  <select
+                    aria-label="Root-cause confidence"
+                    disabled={selectedIncident.status === 'Closed'}
+                    value={detailConfidence}
+                    onChange={(e) => setDetailConfidence(e.target.value as RootCauseConfidence)}
+                    className="w-full min-h-[42px] px-2.5 rounded-xl border border-app-border bg-app-bg text-xs sm:text-sm disabled:opacity-65"
+                  >
+                    <option value="Unverified">Unverified</option>
+                    <option value="Suspected">Suspected</option>
+                    <option value="Likely">Likely</option>
+                    <option value="Confirmed">Confirmed</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-app-soft mb-1">
+                    Confirmed Root Cause
+                  </label>
+                  <input
+                    type="text"
+                    disabled={selectedIncident.status === 'Closed'}
+                    value={detailConfirmed}
+                    onChange={(e) => setDetailConfirmed(e.target.value)}
+                    placeholder="Verified root cause..."
+                    className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                  />
+                </div>
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Resolution Summary
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={selectedIncident.status === 'Closed'}
+                  value={detailResolution}
+                  onChange={(e) => setDetailResolution(e.target.value)}
+                  placeholder="What fixed the issue when resolved..."
+                  className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                />
+              </div>
+            </div>
+
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDetailContext((v) => !v)}
+                className="text-xs font-semibold text-app-soft hover:text-app-text inline-flex items-center gap-1"
+              >
+                {showDetailContext ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                <span>Description, impact &amp; reporter</span>
+              </button>
+              {showDetailContext && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-app-soft mb-1">
+                      Reported By
+                    </label>
+                    <input
+                      type="text"
+                      disabled={selectedIncident.status === 'Closed'}
+                      value={detailReportedBy}
+                      onChange={(e) => setDetailReportedBy(e.target.value)}
+                      placeholder="Floor Staff, Owner..."
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-app-soft mb-1">
+                      Customer Impact
+                    </label>
+                    <input
+                      type="text"
+                      disabled={selectedIncident.status === 'Closed'}
+                      value={detailImpact}
+                      onChange={(e) => setDetailImpact(e.target.value)}
+                      placeholder="Station offline, degraded play..."
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-app-soft mb-1">
+                      Problem Description
+                    </label>
+                    <input
+                      type="text"
+                      disabled={selectedIncident.status === 'Closed'}
+                      value={detailDescription}
+                      onChange={(e) => setDetailDescription(e.target.value)}
+                      placeholder="Additional context..."
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-app-border bg-app-bg text-sm disabled:opacity-65"
+                    />
+                  </div>
+                </div>
               )}
             </div>
-            <div className="p-4 sm:p-5 md:border-b border-app-border">
-              <p className="font-kicker text-app-soft">Observed Symptoms</p>
-              <p className="text-sm mt-1.5 whitespace-pre-wrap">{selectedIncident.symptoms || '—'}</p>
-            </div>
-            <div className="p-4 sm:p-5 md:border-r border-app-border">
-              <p className="font-kicker text-app-soft">Diagnostic Findings (Verified)</p>
-              <p className="text-sm mt-1.5 whitespace-pre-wrap">
-                {selectedIncident.diagnosticFindings || 'No diagnostic findings recorded yet.'}
-              </p>
-            </div>
-            <div className="p-4 sm:p-5">
-              <p className="font-kicker text-app-soft">
-                Suspected vs. Confirmed Root Cause ({selectedIncident.rootCauseConfidence})
-              </p>
-              <p className="text-sm mt-1.5">
-                <span className="font-semibold">Suspected:</span> {selectedIncident.suspectedCause || '—'}
-              </p>
-              <p className="text-sm mt-1">
-                <span className="font-semibold">Confirmed:</span>{' '}
-                {selectedIncident.confirmedRootCause || 'Not yet confirmed'}
-              </p>
-            </div>
-          </div>
 
-          {selectedIncident.resolution && (
-            <div className="px-4 sm:px-5 py-4 border-t border-app-border bg-emerald-500/5">
-              <p className="font-kicker text-emerald-700 dark:text-emerald-400">Resolution</p>
-              <p className="text-sm mt-1.5 whitespace-pre-wrap">{selectedIncident.resolution}</p>
-            </div>
-          )}
+            {detailDirty && (
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="min-h-[38px] px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold"
+                >
+                  Save Changes
+                </button>
+              </div>
+            )}
+          </form>
 
           {selectedIncident.attachments.length > 0 && (
             <div className="px-4 sm:px-5 py-4 border-t border-app-border">
@@ -597,6 +885,12 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                 type="text"
                 value={newStepText}
                 onChange={(e) => setNewStepText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddStep();
+                  }
+                }}
                 placeholder="Add diagnostic step..."
                 className="flex-1 min-h-[40px] px-3 rounded-lg border border-app-border bg-app-bg text-sm"
               />
@@ -823,9 +1117,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       {/* Filters */}
       {(() => {
         const activeFilterCount =
-          (statusFilter !== 'OPEN' ? 1 : 0) + (severityFilter !== 'ALL' ? 1 : 0);
+          (statusFilter !== 'OPEN' ? 1 : 0) +
+          (severityFilter !== 'ALL' ? 1 : 0) +
+          (stationFilter !== 'ALL' ? 1 : 0);
         return (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 sm:gap-3">
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-app-soft absolute left-3 top-1/2 -translate-y-1/2" />
@@ -853,6 +1149,22 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                 <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
               </button>
             </div>
+            <select
+              aria-label="Filter by station"
+              value={stationFilter}
+              onChange={(e) => setStationFilter(e.target.value)}
+              className={`${showMobileFilters ? 'block' : 'hidden sm:block'} min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface text-sm`}
+            >
+              <option value="ALL">All Stations</option>
+              {stationGroups.stationsList.map((grp) => (
+                <option key={grp.key} value={grp.key}>
+                  {grp.label}
+                </option>
+              ))}
+              {stationGroups.unassignedAssets.length > 0 && (
+                <option value="UNASSIGNED">Unassigned / No Station</option>
+              )}
+            </select>
             <select
               aria-label="Filter by status"
               value={statusFilter}
@@ -895,6 +1207,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           <div className="lg:border-r border-app-border lg:pr-2 divide-y divide-app-border/75 lg:max-h-[calc(100vh-220px)] lg:overflow-y-auto">
             {filteredIncidents.map((inc) => {
               const incAsset = db.assets.find((a) => a.id === inc.assetId);
+              const incStation = getAssetStationLabel(incAsset, db.stations);
               return (
                 <div
                   key={inc.id}
@@ -908,7 +1221,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate group-hover:text-app-accent-text transition-colors">{inc.title}</p>
                       <p className="text-xs text-app-soft mt-0.5 font-mono-tabular truncate">
-                        {inc.readableId} · {incAsset ? incAsset.name : 'Asset pending'}
+                        {inc.readableId} · {incStation ? `${incStation} · ` : ''}
+                        {incAsset ? incAsset.name : 'Asset pending'}
                       </p>
                     </div>
                     <div className="shrink-0 flex flex-col items-end gap-0.5">
@@ -935,6 +1249,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           {(() => {
             const previewInc = filteredIncidents[0];
             const previewAsset = previewInc ? db.assets.find((a) => a.id === previewInc.assetId) : undefined;
+            const previewStation = getAssetStationLabel(previewAsset, db.stations);
             if (!previewInc) return null;
             return (
               <div className="hidden lg:block pl-7 py-5 space-y-4 min-w-0">
@@ -943,7 +1258,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                     <p className="font-kicker text-app-accent-text">Top Queue Preview · {previewInc.readableId}</p>
                     <h2 className="font-display text-lg font-bold mt-1 text-app-text">{previewInc.title}</h2>
                     <p className="text-xs text-app-soft mt-1 font-mono-tabular">
-                      {previewAsset ? `${previewAsset.readableId} — ${previewAsset.name}` : 'Asset pending'} ·{' '}
+                      {previewStation ? `${previewStation} · ` : ''}
+                      {previewAsset ? `${previewAsset.name} (${previewAsset.readableId})` : 'Asset pending'} ·{' '}
                       {formatDateTime(previewInc.reportedAt, db.settings.timeZone, db.settings.dateFormat)}
                     </p>
                   </div>
@@ -983,6 +1299,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         <div className={designLayout === 'tiles' ? 'ops-panel overflow-hidden divide-y divide-app-border' : 'border-y border-app-border divide-y divide-app-border/75'}>
           {filteredIncidents.map((inc) => {
             const incAsset = db.assets.find((a) => a.id === inc.assetId);
+            const incStation = getAssetStationLabel(incAsset, db.stations);
             return (
               <div
                 key={inc.id}
@@ -996,7 +1313,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate group-hover:text-app-accent-text transition-colors">{inc.title}</p>
                     <p className="text-xs text-app-soft mt-1 font-mono-tabular truncate">
-                      {inc.readableId} · {incAsset ? incAsset.name : 'Asset pending'} ·{' '}
+                      {inc.readableId} · {incStation ? `${incStation} · ` : ''}
+                      {incAsset ? incAsset.name : 'Asset pending'} ·{' '}
                       {formatDateTime(inc.reportedAt, db.settings.timeZone, db.settings.dateFormat)}
                     </p>
                   </div>
@@ -1027,14 +1345,21 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         </div>
       )}
 
-      {/* Incident Form Modal */}
+      {/* Streamlined Incident Form Modal (Progressive Disclosure + Pinned Footer) */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md sm:p-4">
-          <div className="w-full sm:max-w-2xl max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-app-border bg-app-surface-2/40 flex items-center justify-between">
-              <h2 className="text-base font-bold">
-                {editingIncident ? `Edit ${editingIncident.readableId}` : 'Log New Issue'}
-              </h2>
+          <div className="w-full sm:max-w-xl max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-app-border bg-app-surface-2/40 flex items-center justify-between shrink-0">
+              <div>
+                <h2 className="text-base font-bold">
+                  {editingIncident ? `Edit ${editingIncident.readableId}` : 'Log Issue'}
+                </h2>
+                {!editingIncident && (
+                  <p className="text-[11px] text-app-soft">
+                    Just the essentials — add diagnostic notes or root cause anytime
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
@@ -1045,221 +1370,257 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-4">
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500">
-                  {formError}
-                </div>
-              )}
+            <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {formError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500">
+                    {formError}
+                  </div>
+                )}
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">Issue Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Short, clear description of the problem"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Affected Asset</label>
-                  <select
-                    value={assetId}
-                    onChange={(e) => setAssetId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  >
-                    <option value="">Unassigned / General</option>
-                    {clientAssets.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.readableId} — {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Severity</label>
-                  <select
-                    value={severity}
-                    onChange={(e) => setSeverity(e.target.value as IncidentSeverity)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  >
-                    {INCIDENT_SEVERITIES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Reported By</label>
+                  <label className="block text-xs font-semibold mb-1">What&apos;s the issue? *</label>
                   <input
                     type="text"
-                    value={reportedBy}
-                    onChange={(e) => setReportedBy(e.target.value)}
-                    placeholder="e.g. Floor Staff, Owner"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Steering wheel losing force feedback mid-race"
                     className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
                   />
                 </div>
-              </div>
 
-              {!editingIncident &&
-                formSelectedAsset?.troubleshootingGuide &&
-                formSelectedAsset.troubleshootingGuide.length > 0 && (
-                  <label className="flex items-center gap-2.5 p-3 rounded-xl border border-app-info/35 bg-app-info/10 text-xs font-semibold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeAssetGuide}
-                      onChange={(e) => setIncludeAssetGuide(e.target.checked)}
-                      className="w-4 h-4 accent-app-accent"
-                    />
-                    <span>
-                      Include {formSelectedAsset.troubleshootingGuide.length} Troubleshooting Guide steps from{' '}
-                      {formSelectedAsset.readableId} ({formSelectedAsset.name})
-                    </span>
-                  </label>
-                )}
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Problem Description & Impact</label>
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="What is failing and how does it affect customer play?"
-                  className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                <StationAssetSelector
+                  assets={db.assets}
+                  stations={db.stations}
+                  clientId={editingIncident?.clientId || activeClientId || ''}
+                  stationKey={formStationKey}
+                  onStationKeyChange={setFormStationKey}
+                  assetId={assetId}
+                  onAssetIdChange={setAssetId}
+                  generalOptionLabel="Unassigned / General"
+                  stationWholeOptionSuffix="General"
                 />
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Observed Symptoms</label>
+                  <label className="block text-xs font-semibold mb-1.5">Severity</label>
+                  <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl border border-app-border bg-app-bg">
+                    {INCIDENT_SEVERITIES.map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setSeverity(lvl)}
+                        className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
+                          severity === lvl
+                            ? 'bg-app-accent text-app-accent-fg'
+                            : 'text-app-soft hover:text-app-text'
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {!editingIncident &&
+                  formSelectedAsset?.troubleshootingGuide &&
+                  formSelectedAsset.troubleshootingGuide.length > 0 && (
+                    <label className="flex items-center gap-2.5 p-3 rounded-xl border border-app-info/35 bg-app-info/10 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeAssetGuide}
+                        onChange={(e) => setIncludeAssetGuide(e.target.checked)}
+                        className="w-4 h-4 accent-app-accent"
+                      />
+                      <span>
+                        Include {formSelectedAsset.troubleshootingGuide.length} Troubleshooting Guide steps from{' '}
+                        {formSelectedAsset.name} ({formSelectedAsset.readableId})
+                      </span>
+                    </label>
+                  )}
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    What&apos;s happening? (Symptoms / Notes)
+                  </label>
                   <textarea
                     rows={2}
                     value={symptoms}
                     onChange={(e) => setSymptoms(e.target.value)}
-                    placeholder="Error codes, flickering, intermittent disconnects..."
+                    placeholder="Error codes, flickering, disconnects, strange noises..."
                     className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
                   />
                 </div>
+
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Diagnostic Findings (Facts Only)</label>
-                  <textarea
-                    rows={2}
-                    value={diagnosticFindings}
-                    onChange={(e) => setDiagnosticFindings(e.target.value)}
-                    placeholder="Actual measurements or test observations..."
-                    className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Suspected Cause (Unconfirmed)</label>
-                  <input
-                    type="text"
-                    value={suspectedCause}
-                    onChange={(e) => setSuspectedCause(e.target.value)}
-                    placeholder="Working hypothesis"
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Root-Cause Confidence</label>
-                  <select
-                    value={rootCauseConfidence}
-                    onChange={(e) => setRootCauseConfidence(e.target.value as RootCauseConfidence)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  >
-                    <option value="Unverified">Unverified</option>
-                    <option value="Suspected">Suspected</option>
-                    <option value="Likely">Likely</option>
-                    <option value="Confirmed">Confirmed</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Confirmed Root Cause (if verified)</label>
-                <input
-                  type="text"
-                  value={confirmedRootCause}
-                  onChange={(e) => setConfirmedRootCause(e.target.value)}
-                  placeholder="Leave blank until physically verified"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Resolution Summary</label>
-                <textarea
-                  rows={2}
-                  value={resolution}
-                  onChange={(e) => setResolution(e.target.value)}
-                  placeholder="Document verified fix when resolved"
-                  className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">Photos / Screenshots</label>
-                <div className="flex flex-wrap gap-2">
-                  <label className="min-h-[44px] px-4 py-2 rounded-xl border border-dashed border-app-border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer hover:border-app-accent">
-                    <Camera className="w-4 h-4 text-app-accent-text" />
-                    <span>Take Photo</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={handlePhotoUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  <label className="min-h-[44px] px-4 py-2 rounded-xl border border-dashed border-app-border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer hover:border-app-accent">
-                    <span>Upload Photo</span>
-                    <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
-                  </label>
-                </div>
-                {attachments.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {attachments.map((att) => (
-                      <div key={att.id} className="relative">
-                        <img
-                          src={att.dataUrl}
-                          alt={att.name}
-                          className="w-16 h-16 object-cover rounded-lg border border-app-border"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
-                          aria-label={`Remove ${att.name}`}
-                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))}
+                  <label className="block text-xs font-semibold mb-1.5">Photos (Optional)</label>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="min-h-[40px] px-3.5 py-2 rounded-xl border border-dashed border-app-border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer hover:border-app-accent">
+                      <Camera className="w-4 h-4 text-app-accent-text" />
+                      <span>Take Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handlePhotoUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    <label className="min-h-[40px] px-3.5 py-2 rounded-xl border border-dashed border-app-border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer hover:border-app-accent">
+                      <span>Upload Photo</span>
+                      <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
+                    </label>
                   </div>
-                )}
+                  {attachments.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {attachments.map((att) => (
+                        <div key={att.id} className="relative">
+                          <img
+                            src={att.dataUrl}
+                            alt={att.name}
+                            className="w-16 h-16 object-cover rounded-lg border border-app-border"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                            aria-label={`Remove ${att.name}`}
+                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Progressive Disclosure for Diagnostics, Root Cause & Context */}
+                <div className="pt-1 border-t border-app-border">
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreFormFields((v) => !v)}
+                    className="w-full py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold text-app-soft hover:text-app-text"
+                  >
+                    <span>More details — diagnostics, root cause, reporter &amp; resolution</span>
+                    {showMoreFormFields ? (
+                      <ChevronDown className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    )}
+                  </button>
+
+                  {showMoreFormFields && (
+                    <div className="pt-3 space-y-3.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Reported By</label>
+                          <input
+                            type="text"
+                            value={reportedBy}
+                            onChange={(e) => setReportedBy(e.target.value)}
+                            placeholder="e.g. Floor Staff, Owner"
+                            className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Customer Impact</label>
+                          <input
+                            type="text"
+                            value={customerImpact}
+                            onChange={(e) => setCustomerImpact(e.target.value)}
+                            placeholder="e.g. Bay unavailable"
+                            className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Problem Description</label>
+                        <textarea
+                          rows={2}
+                          value={description}
+                          onChange={(e) => setDescription(e.target.value)}
+                          placeholder="Additional background or context..."
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Diagnostic Findings (Facts Only)</label>
+                        <textarea
+                          rows={2}
+                          value={diagnosticFindings}
+                          onChange={(e) => setDiagnosticFindings(e.target.value)}
+                          placeholder="Actual measurements or test observations..."
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Suspected Cause (Unconfirmed)</label>
+                          <input
+                            type="text"
+                            value={suspectedCause}
+                            onChange={(e) => setSuspectedCause(e.target.value)}
+                            placeholder="Working hypothesis"
+                            className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Root-Cause Confidence</label>
+                          <select
+                            value={rootCauseConfidence}
+                            onChange={(e) => setRootCauseConfidence(e.target.value as RootCauseConfidence)}
+                            className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                          >
+                            <option value="Unverified">Unverified</option>
+                            <option value="Suspected">Suspected</option>
+                            <option value="Likely">Likely</option>
+                            <option value="Confirmed">Confirmed</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Confirmed Root Cause (if verified)</label>
+                        <input
+                          type="text"
+                          value={confirmedRootCause}
+                          onChange={(e) => setConfirmedRootCause(e.target.value)}
+                          placeholder="Leave blank until physically verified"
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Resolution Summary</label>
+                        <textarea
+                          rows={2}
+                          value={resolution}
+                          onChange={(e) => setResolution(e.target.value)}
+                          placeholder="Document verified fix when resolved"
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-app-border flex justify-end gap-2">
+              <div className="px-5 py-3.5 border-t border-app-border bg-app-surface-2/30 flex justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
-                  className="min-h-[40px] px-4 rounded-lg border border-app-border text-sm"
+                  className="min-h-[42px] px-4 rounded-xl border border-app-border text-sm"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[40px] px-5 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold"
+                  className="min-h-[42px] px-5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold"
                 >
-                  Save Issue
+                  {editingIncident ? 'Save Issue' : 'Log Issue'}
                 </button>
               </div>
             </form>

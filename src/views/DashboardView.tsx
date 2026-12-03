@@ -21,6 +21,7 @@ import {
   isIncidentOpen,
 } from '../utils/analytics';
 import {formatDateOnly, formatDateTime} from '../utils/exportHelpers';
+import {getAssetStationLabel} from '../utils/stationGrouping';
 
 interface DashboardViewProps {
   onQuickAddAsset: () => void;
@@ -183,6 +184,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="divide-y divide-app-border/70">
         {openIncidentsList.slice(0, 6).map((inc) => {
           const asset = db.assets.find((a) => a.id === inc.assetId);
+          const stationLabel = getAssetStationLabel(asset, db.stations);
           return (
             <button
               key={inc.id}
@@ -195,7 +197,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {inc.title}
                 </p>
                 <p className="text-xs text-app-soft mt-0.5 font-mono-tabular truncate">
-                  {inc.readableId} · {asset ? asset.name : 'Asset unassigned'} ·{' '}
+                  {inc.readableId} · {stationLabel ? `${stationLabel} · ` : ''}{asset ? asset.name : 'Asset unassigned'} ·{' '}
                   {formatDateTime(inc.reportedAt, db.settings.timeZone, db.settings.dateFormat)}
                 </p>
               </div>
@@ -229,6 +231,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="divide-y divide-app-border/70">
         {clientWorkOrders.slice(0, 6).map((wo) => {
           const asset = db.assets.find((a) => a.id === wo.assetId);
+          const stationLabel = getAssetStationLabel(asset, db.stations);
           return (
             <button
               key={wo.id}
@@ -241,7 +244,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {wo.title}
                 </p>
                 <p className="text-xs text-app-soft mt-0.5 font-mono-tabular truncate">
-                  {wo.readableId} · {wo.serviceType} · {asset ? asset.name : 'General'}
+                  {wo.readableId} · {wo.serviceType} · {stationLabel ? `${stationLabel} · ` : ''}{asset ? asset.name : 'General'}
                 </p>
               </div>
               <div className="shrink-0 flex items-center gap-2.5">

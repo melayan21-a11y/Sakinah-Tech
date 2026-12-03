@@ -3570,7 +3570,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSaveAsset} className="flex-1 overflow-y-auto p-5 space-y-4">
+            <form onSubmit={handleSaveAsset} className="flex-1 flex flex-col overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {formError && (
                 <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500">
                   {formError}
@@ -4126,17 +4127,19 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               </div>
               )}
 
-              <div className="pt-3 border-t border-app-border flex justify-end gap-2">
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-app-border bg-app-surface-2/30 flex justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
-                  className="min-h-[40px] px-4 rounded-lg border border-app-border text-sm font-medium text-app-text"
+                  className="min-h-[42px] px-4 rounded-xl border border-app-border text-sm font-medium text-app-text"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[40px] px-5 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold"
+                  className="min-h-[42px] px-5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold"
                 >
                   {editingAsset ? 'Save Changes' : 'Save Asset'}
                 </button>

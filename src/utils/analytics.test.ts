@@ -22,7 +22,17 @@ import {
   validateBackupPayload,
 } from './analytics';
 import {generateNextReadableId} from './idGenerator';
-import type {Asset, Incident, MaintenanceSchedule, Station, WorkOrder} from '../types/ops';
+import {
+  buildPortalStationGroups,
+  buildStationAssetGroups,
+  formatAssetOptionLabel,
+  formatPortalAssetOptionLabel,
+  getAssetStationLabel,
+  getPortalAssetStationLabel,
+  resolvePortalStationKeyForAsset,
+  resolveStationKeyForAsset,
+} from './stationGrouping';
+import type {Asset, Incident, MaintenanceSchedule, PortalAssetSummary, Station, WorkOrder} from '../types/ops';
 
 const baseAsset = (overrides: Partial<Asset> = {}): Asset => ({
   id: 'a1',
@@ -993,3 +1003,140 @@ test('deriveStationsToBackfill generates identical deterministic station IDs acr
   assert.equal(runA.newStations[0].id, runB.newStations[0].id);
   assert.match(runA.newStations[0].id, /^STN-AUTO-[0-9a-f]{16}$/);
 });
+
+test('stationGrouping groups assets by stationId and normalized stationName and formats hardware-first labels', () => {
+  const stations: Station[] = [
+    {
+      id: 'stn-sim-1',
+      readableId: 'STN-0001',
+      clientId: 'c1',
+      name: 'Sim Station 01',
+      zone: 'Bay A',
+      stationType: 'Sim Rig',
+      powerNetworkNotes: '',
+      notes: '',
+      archived: false,
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+    },
+  ];
+  const assets: Asset[] = [
+    baseAsset({
+      id: 'a1',
+      readableId: 'ASSET-0001',
+      clientId: 'c1',
+      name: 'DD1 Steering Base',
+      category: 'Racing Wheels',
+      model: 'Podium DD1',
+      stationId: 'stn-sim-1',
+      stationName: 'Sim Station 01',
+    }),
+    baseAsset({
+      id: 'a2',
+      readableId: 'ASSET-0002',
+      clientId: 'c1',
+      name: 'Hydraulic Pedals',
+      category: 'Pedals',
+      model: '',
+      stationId: '',
+      stationName: 'sim station 01',
+    }),
+    baseAsset({
+      id: 'a3',
+      readableId: 'ASSET-0003',
+      clientId: 'c1',
+      name: 'Vive Pro 2',
+      category: 'VR Headsets',
+      model: 'Vive Pro 2',
+      stationId: '',
+      stationName: 'VR Zone',
+    }),
+    baseAsset({
+      id: 'a4',
+      readableId: 'ASSET-0004',
+      clientId: 'c1',
+      name: 'Spare Router',
+      category: 'Network Equipment',
+      model: 'UDM Pro',
+      stationId: '',
+      stationName: '',
+    }),
+  ];
+
+  const grouped = buildStationAssetGroups(assets, stations, 'c1');
+  assert.equal(grouped.scopedAssets.length, 4);
+  assert.equal(grouped.stationsList.length, 2);
+  assert.equal(grouped.stationsList[0].label, 'Sim Station 01');
+  assert.equal(grouped.stationsList[0].assets.length, 2);
+  assert.equal(grouped.stationsList[1].label, 'VR Zone');
+  assert.equal(grouped.stationsList[1].assets.length, 1);
+  assert.equal(grouped.unassignedAssets.length, 1);
+
+  assert.equal(resolveStationKeyForAsset(assets, stations, 'a2', 'c1'), 'stn-sim-1');
+  assert.equal(resolveStationKeyForAsset(assets, stations, 'a3', 'c1'), 'name:vr zone');
+  assert.equal(resolveStationKeyForAsset(assets, stations, 'a4', 'c1'), 'UNASSIGNED');
+  assert.equal(resolveStationKeyForAsset(assets, stations, '', 'c1'), 'ALL');
+
+  assert.equal(
+    formatAssetOptionLabel(assets[0]),
+    'DD1 Steering Base — Racing Wheels (Podium DD1) · ASSET-0001'
+  );
+  assert.equal(
+    formatAssetOptionLabel(assets[1]),
+    'Hydraulic Pedals — Pedals · ASSET-0002'
+  );
+  assert.equal(getAssetStationLabel(assets[0], stations), 'Sim Station 01');
+  assert.equal(getAssetStationLabel(assets[3], stations), '');
+});
+
+test('portal station grouping organizes equipment by stationName and formats client-friendly labels', () => {
+  const portalAssets: PortalAssetSummary[] = [
+    {
+      id: 'pa-1',
+      readableId: 'ASSET-0001',
+      name: 'DD1 Steering Base',
+      category: 'Racing Wheels',
+      location: 'Bay 1',
+      stationName: 'Sim Station 01',
+      status: 'Operational',
+    },
+    {
+      id: 'pa-2',
+      readableId: 'ASSET-0002',
+      name: 'Hydraulic Pedals',
+      category: 'Pedals',
+      location: 'Bay 1',
+      stationName: 'sim station 01',
+      status: 'Degraded',
+    },
+    {
+      id: 'pa-3',
+      readableId: 'ASSET-0003',
+      name: 'Lobby Router',
+      category: 'Network Equipment',
+      location: 'Front Desk',
+      stationName: '',
+      status: 'Operational',
+    },
+  ];
+
+  const grouped = buildPortalStationGroups(portalAssets);
+  assert.equal(grouped.allAssets.length, 3);
+  assert.equal(grouped.stationsList.length, 1);
+  assert.equal(grouped.stationsList[0].label, 'Sim Station 01');
+  assert.equal(grouped.stationsList[0].assets.length, 2);
+  assert.equal(grouped.otherAssets.length, 1);
+
+  assert.equal(resolvePortalStationKeyForAsset(portalAssets, 'pa-2'), 'name:sim station 01');
+  assert.equal(resolvePortalStationKeyForAsset(portalAssets, 'pa-3'), 'UNASSIGNED');
+  assert.equal(resolvePortalStationKeyForAsset(portalAssets, ''), 'ALL');
+
+  assert.equal(
+    formatPortalAssetOptionLabel(portalAssets[0]),
+    'DD1 Steering Base (Racing Wheels)'
+  );
+  assert.equal(getPortalAssetStationLabel(portalAssets, 'pa-1'), 'Sim Station 01');
+  assert.equal(getPortalAssetStationLabel(portalAssets, 'pa-3'), 'Front Desk');
+});
+
+
