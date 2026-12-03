@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
   Clock,
   Edit3,
@@ -13,12 +14,14 @@ import {
   FileText,
   Globe,
   Link2,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Square,
   Trash2,
   X,
@@ -122,13 +125,27 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   const [newTaskAssetId, setNewTaskAssetId] = useState('');
   const [newTaskIncidentId, setNewTaskIncidentId] = useState('');
   const [newTaskNotes, setNewTaskNotes] = useState('');
+  const [showNewTaskOptions, setShowNewTaskOptions] = useState(false);
+  const [expandedTaskIds, setExpandedTaskIds] = useState<Record<string, boolean>>({});
   const [taskDraftResolutions, setTaskDraftResolutions] = useState<Record<string, string>>({});
 
   // Inline Issue quick-link & resolution state
   const [issueToLinkId, setIssueToLinkId] = useState('');
   const [issueResolutionNotes, setIssueResolutionNotes] = useState<Record<string, string>>({});
 
-  // Activity Log state
+  // Inline Work Log / Notes editor state (on open WO)
+  const [detailProblem, setDetailProblem] = useState('');
+  const [detailActions, setDetailActions] = useState('');
+  const [detailParts, setDetailParts] = useState('');
+  const [detailResolution, setDetailResolution] = useState('');
+  const [detailClientNotes, setDetailClientNotes] = useState('');
+  const [detailInternalNotes, setDetailInternalNotes] = useState('');
+  const [showDetailExtraNotes, setShowDetailExtraNotes] = useState(false);
+  const [detailSavedFlash, setDetailSavedFlash] = useState(false);
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+
+  // Activity Log state (collapsed by default)
+  const [activitySectionOpen, setActivitySectionOpen] = useState(false);
   const [actCategory, setActCategory] = useState<ActivityCategory>('Inspection');
   const [actAssetId, setActAssetId] = useState('');
   const [actIncidentId, setActIncidentId] = useState('');
@@ -138,8 +155,8 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   const [actResult, setActResult] = useState('');
   const [actMinutes, setActMinutes] = useState('15');
 
-  // Inline AI Troubleshooting Copilot state
-  const [aiPanelOpen, setAiPanelOpen] = useState(true);
+  // Inline AI Troubleshooting Copilot state (collapsed by default so open WO stays focused)
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiFocusTarget, setAiFocusTarget] = useState<string>('ALL'); // 'ALL' | 'inc:<id>' | 'task:<id>'
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiUseWebSearch, setAiUseWebSearch] = useState(true);
@@ -155,15 +172,17 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   } | null>(null);
   const [aiActionBanner, setAiActionBanner] = useState('');
 
-  // Form state
+  // Form state (progressive disclosure: essentials first)
+  const [showAdvancedForm, setShowAdvancedForm] = useState(false);
+  const [showClosedIssuesInForm, setShowClosedIssuesInForm] = useState(false);
   const [title, setTitle] = useState('');
   const [assetId, setAssetId] = useState('');
   const [selectedIncidentIds, setSelectedIncidentIds] = useState<string[]>([]);
   const [formTasks, setFormTasks] = useState<WorkOrderTask[]>([]);
   const [formNewTaskTitle, setFormNewTaskTitle] = useState('');
-  const [serviceType, setServiceType] = useState<ServiceType>('Onsite Discovery');
+  const [serviceType, setServiceType] = useState<ServiceType>('Onsite Support');
   const [priority, setPriority] = useState<WorkOrderPriority>('Medium');
-  const [status, setStatus] = useState<WorkOrderStatus>('Draft');
+  const [status, setStatus] = useState<WorkOrderStatus>('In Progress');
   const [reportedProblem, setReportedProblem] = useState('');
   const [diagnosticActivitiesSummary, setDiagnosticActivitiesSummary] = useState('');
   const [actionsPerformed, setActionsPerformed] = useState('');
@@ -218,9 +237,9 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
         : []
     );
     setFormNewTaskTitle('');
-    setServiceType('Onsite Discovery');
+    setServiceType('Onsite Support');
     setPriority(linkedInc?.severity || 'Medium');
-    setStatus('Draft');
+    setStatus('In Progress');
     setReportedProblem(linkedInc?.symptoms || linkedInc?.description || '');
     setDiagnosticActivitiesSummary('');
     setActionsPerformed('');
@@ -233,6 +252,8 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     setFormHours('0');
     setFormMinutes('0');
     setFormInitialElapsedMinutes(0);
+    setShowAdvancedForm(false);
+    setShowClosedIssuesInForm(false);
     setFormError('');
     setShowForm(true);
   };
@@ -266,6 +287,20 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     setFormHours(String(hours));
     setFormMinutes(String(minutes));
     setFormInitialElapsedMinutes(hours * 60 + minutes);
+    setShowAdvancedForm(
+      Boolean(
+        (wo.tasks && wo.tasks.length > 0) ||
+          wo.actionsPerformed ||
+          wo.partsUsed ||
+          wo.testResults ||
+          wo.finalResolution ||
+          wo.internalNotes ||
+          wo.clientFacingNotes ||
+          hours > 0 ||
+          minutes > 0
+      )
+    );
+    setShowClosedIssuesInForm(false);
     setFormError('');
     setShowForm(true);
   };
@@ -350,7 +385,11 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
       .filter((w) => {
         if (w.archived) return false;
         if (activeClientId && w.clientId !== activeClientId) return false;
-        if (statusFilter !== 'ALL' && w.status !== statusFilter) return false;
+        if (statusFilter === 'OPEN') {
+          if (w.status === 'Completed' || w.status === 'Cancelled') return false;
+        } else if (statusFilter !== 'ALL' && w.status !== statusFilter) {
+          return false;
+        }
         if (!q) return true;
         const linkedTitles = getWorkOrderIncidentIds(w)
           .map((id) => {
@@ -378,17 +417,34 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     ? db.workOrders.find((w) => w.id === selectedWorkOrderId) || null
     : null;
 
-  // Reset inline AI output when switching work orders
+  // Sync inline detail notes & reset transient panels when switching work orders
   useEffect(() => {
     setAiReply(null);
     setAiError('');
     setAiActionBanner('');
     setAiFocusTarget('ALL');
     setAiPrompt('');
+    setAiPanelOpen(false);
+    setActivitySectionOpen(false);
+    setShowNewTaskOptions(false);
+    setExpandedTaskIds({});
+    setShowActionsMenu(false);
+    setDetailSavedFlash(false);
     setActAssetId(selectedWO?.assetId || '');
     setActIncidentId('');
     setActTaskId('');
-  }, [selectedWorkOrderId]);
+    setDetailProblem(selectedWO?.reportedProblem || '');
+    setDetailActions(selectedWO?.actionsPerformed || '');
+    setDetailParts(selectedWO?.partsUsed || '');
+    setDetailResolution(
+      [selectedWO?.finalResolution, selectedWO?.testResults].filter(Boolean).join('\n')
+    );
+    setDetailClientNotes(selectedWO?.clientFacingNotes || '');
+    setDetailInternalNotes(selectedWO?.internalNotes || '');
+    setShowDetailExtraNotes(
+      Boolean(selectedWO?.clientFacingNotes || selectedWO?.internalNotes)
+    );
+  }, [selectedWorkOrderId, selectedWO?.updatedAt]);
 
   const clientAssets = db.assets.filter(
     (a) => !a.archived && (!activeClientId || a.clientId === activeClientId)
@@ -419,6 +475,49 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     : undefined;
   const elapsedSeconds = selectedWO ? calculateElapsedSeconds(selectedWO, nowTick) : 0;
   const isRunning = Boolean(selectedWO?.timerRunningSince);
+
+  const combinedSavedResolution = [selectedWO?.finalResolution, selectedWO?.testResults]
+    .filter(Boolean)
+    .join('\n');
+  const detailNotesDirty = Boolean(
+    selectedWO &&
+      (detailProblem !== (selectedWO.reportedProblem || '') ||
+        detailActions !== (selectedWO.actionsPerformed || '') ||
+        detailParts !== (selectedWO.partsUsed || '') ||
+        detailResolution !== combinedSavedResolution ||
+        detailClientNotes !== (selectedWO.clientFacingNotes || '') ||
+        detailInternalNotes !== (selectedWO.internalNotes || ''))
+  );
+
+  const handleSaveInlineNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedWO) return;
+    await saveWorkOrder({
+      ...selectedWO,
+      description: detailProblem.trim(),
+      reportedProblem: detailProblem.trim(),
+      actionsPerformed: detailActions.trim(),
+      partsUsed: detailParts.trim(),
+      finalResolution: detailResolution.trim(),
+      testResults: '',
+      clientFacingNotes: detailClientNotes.trim(),
+      internalNotes: detailInternalNotes.trim(),
+    });
+    setDetailSavedFlash(true);
+    setTimeout(() => setDetailSavedFlash(false), 2000);
+  };
+
+  const handleQuickStatusChange = async (nextStatus: WorkOrderStatus) => {
+    if (!selectedWO || selectedWO.status === nextStatus) return;
+    if (nextStatus === 'Completed') {
+      openCompleteModal();
+      return;
+    }
+    await saveWorkOrder({
+      ...selectedWO,
+      status: nextStatus,
+    });
+  };
 
   const handleAddInlineTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -845,73 +944,101 @@ ${docs.join('\n') || 'None attached'}`;
     <>
       {selectedWO ? (
         <div className="space-y-5">
-          {/* Top Action Bar */}
+          {/* Streamlined Top Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setSelectedWorkOrderId(null)}
-              className="min-h-[38px] px-3 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to Work Orders</span>
+              <span className="sm:hidden">Back</span>
+              <span className="hidden sm:inline">Work Orders</span>
             </button>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex items-center gap-2 relative">
               <button
                 type="button"
-                onClick={() => {
-                  setAiPanelOpen(true);
-                  if (!aiReply && !aiLoading) {
-                    void runInlineAiTroubleshoot();
-                  }
-                }}
-                className="min-h-[38px] px-3.5 rounded-lg bg-app-info text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                onClick={() => setAiPanelOpen((v) => !v)}
+                className={`min-h-[40px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                  aiPanelOpen
+                    ? 'border-app-info bg-app-info/15 text-app-info'
+                    : 'border-app-border bg-app-surface text-app-text hover:border-app-info/60'
+                }`}
               >
-                <Bot className="w-4 h-4" />
-                <span>AI Troubleshoot</span>
+                <Bot className="w-4 h-4 text-app-info" />
+                <span>AI Help</span>
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  launchAiAssistant(
-                    `Clean up and summarize ${selectedWO.readableId} (${selectedWO.title}) into a concise client-facing service summary without inventing facts. Linked issues: ${linkedIncidents.map((i) => `${i.readableId} (${i.status})`).join(', ') || 'None'}. Tasks: ${woTasks.map((t) => `${t.title} [${t.status}]${t.resolutionNote ? ` - ${t.resolutionNote}` : ''}`).join('; ') || 'None'}. Actions performed: ${selectedWO.actionsPerformed || 'N/A'}. Logged activities: ${selectedWO.activities.map((a) => `${a.category}: ${a.description} (${a.result || 'no result note'})`).join('; ') || 'None'}.`,
-                    'clean_notes'
-                  )
-                }
-                className="min-h-[38px] px-3.5 rounded-lg border border-app-info/40 bg-app-info/10 text-app-info text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-app-info/15 transition-colors"
-              >
-                <Bot className="w-4 h-4" />
-                <span>AI Summary</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePdfExport(false)}
-                className="min-h-[38px] px-3.5 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <FileText className="w-4 h-4 text-app-accent-text" />
-                <span>Client PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePdfExport(true)}
-                className="min-h-[38px] px-3.5 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <FileText className="w-4 h-4 text-app-info" />
-                <span>Internal PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openEditForm(selectedWO)}
-                className="min-h-[38px] px-3.5 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Edit3 className="w-4 h-4" />
-                <span>Edit</span>
-              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowActionsMenu((v) => !v)}
+                  aria-expanded={showActionsMenu}
+                  aria-label="More work order actions"
+                  className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                  <span className="hidden sm:inline">More</span>
+                </button>
+                {showActionsMenu && (
+                  <div className="absolute right-0 mt-1.5 w-48 rounded-xl border border-app-border bg-app-surface shadow-xl py-1.5 z-30">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowActionsMenu(false);
+                        handlePdfExport(false);
+                      }}
+                      className="w-full min-h-[40px] px-3.5 text-left text-xs font-medium hover:bg-app-surface-2 flex items-center gap-2"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-app-accent-text" />
+                      <span>Client PDF Report</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowActionsMenu(false);
+                        handlePdfExport(true);
+                      }}
+                      className="w-full min-h-[40px] px-3.5 text-left text-xs font-medium hover:bg-app-surface-2 flex items-center gap-2"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-app-info" />
+                      <span>Internal PDF Report</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowActionsMenu(false);
+                        launchAiAssistant(
+                          `Clean up and summarize ${selectedWO.readableId} (${selectedWO.title}) into a concise client-facing service summary without inventing facts. Linked issues: ${linkedIncidents.map((i) => `${i.readableId} (${i.status})`).join(', ') || 'None'}. Tasks: ${woTasks.map((t) => `${t.title} [${t.status}]${t.resolutionNote ? ` - ${t.resolutionNote}` : ''}`).join('; ') || 'None'}. Actions performed: ${selectedWO.actionsPerformed || 'N/A'}.`,
+                          'clean_notes'
+                        );
+                      }}
+                      className="w-full min-h-[40px] px-3.5 text-left text-xs font-medium hover:bg-app-surface-2 flex items-center gap-2"
+                    >
+                      <Bot className="w-3.5 h-3.5 text-app-info" />
+                      <span>Generate AI Summary</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowActionsMenu(false);
+                        openEditForm(selectedWO);
+                      }}
+                      className="w-full min-h-[40px] px-3.5 text-left text-xs font-medium hover:bg-app-surface-2 flex items-center gap-2"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-app-soft" />
+                      <span>Edit All Details</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {selectedWO.status !== 'Completed' && (
                 <button
                   type="button"
                   onClick={openCompleteModal}
-                  className="min-h-[38px] px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  className="min-h-[40px] px-3.5 sm:px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Complete WO</span>
@@ -920,63 +1047,60 @@ ${docs.join('\n') || 'None attached'}`;
             </div>
           </div>
 
-          {/* Summary + Labor Timer */}
-          <div className={designLayout === 'tiles' ? 'ops-panel overflow-hidden' : 'border-y border-app-border overflow-hidden'}>
-            <div className={designLayout === 'tiles' ? 'p-5 flex flex-col md:flex-row md:items-start justify-between gap-4' : 'py-5 flex flex-col md:flex-row md:items-start justify-between gap-4'}>
-              <div>
+          {/* Focused Header + Inline Status + Timer */}
+          <div className={designLayout === 'tiles' ? 'ops-panel p-4 sm:p-5' : 'border-y border-app-border py-4 sm:py-5'}>
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+              <div className="min-w-0">
                 <p className="text-xs font-mono-tabular text-app-soft">
                   {selectedWO.readableId} · {selectedWO.serviceType} · Priority: {selectedWO.priority}
-                  {linkedIncidents.length > 0 ? ` · ${linkedIncidents.length} linked issue${linkedIncidents.length === 1 ? '' : 's'}` : ''}
-                  {taskSummary.total > 0 ? ` · ${taskSummary.resolved}/${taskSummary.total} tasks resolved` : ''}
                 </p>
                 <h1 className="text-xl font-bold mt-1 tracking-tight">{selectedWO.title}</h1>
-                <div className="flex flex-wrap gap-4 mt-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2.5 text-xs">
+                  <select
+                    aria-label="Work order status"
+                    value={selectedWO.status}
+                    onChange={(e) => void handleQuickStatusChange(e.target.value as WorkOrderStatus)}
+                    className="min-h-[34px] px-2.5 rounded-lg border border-app-border bg-app-surface text-xs font-semibold text-app-text"
+                  >
+                    {WORK_ORDER_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
                   {asset && (
                     <button
                       type="button"
                       onClick={() => navigateToAsset(asset.id)}
-                      className="font-semibold text-app-info hover:underline"
+                      className="font-semibold text-app-info hover:underline text-left"
                     >
-                      Primary Asset: {asset.readableId} — {asset.name}
+                      {asset.readableId} — {asset.name}
                     </button>
                   )}
-                  {linkedIncidents.map((inc) => (
-                    <button
-                      key={inc.id}
-                      type="button"
-                      onClick={() => navigateToIncident(inc.id)}
-                      className="font-semibold text-app-accent-text hover:underline"
-                    >
-                      Issue: {inc.readableId} ({inc.status})
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-3 flex items-center gap-4">
-                  <StatusLabel status={selectedWO.status} />
-                  <span className="text-xs text-app-soft">
+                  <span className="text-app-soft">
                     Tech: {selectedWO.assignedTechnician || db.settings.technicianName}
                   </span>
                 </div>
               </div>
 
-              {/* Real Labor Time Tracker */}
-              <div className="rounded-lg border border-app-border bg-app-bg px-4 py-3 flex flex-wrap items-center gap-4 shrink-0">
+              {/* Compact Time Onsite Strip */}
+              <div className="rounded-lg border border-app-border bg-app-bg px-3.5 py-2.5 flex items-center justify-between md:justify-start gap-3 shrink-0">
                 <div>
-                  <p className="font-kicker text-app-soft">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-app-soft">
                     Time Onsite
                   </p>
-                  <p className="font-display text-lg font-mono-tabular font-bold text-app-text mt-0.5">
+                  <p className="font-display text-base sm:text-lg font-mono-tabular font-bold text-app-text">
                     {formatDuration(elapsedSeconds)}
                   </p>
                 </div>
                 {selectedWO.status !== 'Cancelled' && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex items-center gap-1.5">
                     {selectedWO.status !== 'Completed' && (!isRunning ? (
                       <button
                         type="button"
                         onClick={() => toggleWorkOrderTimer(selectedWO.id, 'start')}
                         aria-label="Start labor timer"
-                        className="min-h-[36px] min-w-[36px] px-3 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1"
+                        className="min-h-[36px] px-2.5 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1"
                       >
                         <Play className="w-3.5 h-3.5" />
                         <span>{elapsedSeconds > 0 ? 'Resume' : 'Start'}</span>
@@ -987,7 +1111,7 @@ ${docs.join('\n') || 'None attached'}`;
                           type="button"
                           onClick={() => toggleWorkOrderTimer(selectedWO.id, 'pause')}
                           aria-label="Pause labor timer"
-                          className="min-h-[36px] px-3 rounded-lg border border-app-accent text-app-accent-text text-xs font-semibold inline-flex items-center gap-1"
+                          className="min-h-[36px] px-2.5 rounded-lg border border-app-accent text-app-accent-text text-xs font-semibold inline-flex items-center gap-1"
                         >
                           <Pause className="w-3.5 h-3.5" />
                           <span>Pause</span>
@@ -996,7 +1120,7 @@ ${docs.join('\n') || 'None attached'}`;
                           type="button"
                           onClick={() => toggleWorkOrderTimer(selectedWO.id, 'stop')}
                           aria-label="Stop labor timer"
-                          className="min-h-[36px] px-3 rounded-lg border border-rose-500 text-rose-500 text-xs font-semibold inline-flex items-center gap-1"
+                          className="min-h-[36px] px-2.5 rounded-lg border border-rose-500 text-rose-500 text-xs font-semibold inline-flex items-center gap-1"
                         >
                           <Square className="w-3.5 h-3.5" />
                           <span>Stop</span>
@@ -1007,54 +1131,142 @@ ${docs.join('\n') || 'None attached'}`;
                       type="button"
                       onClick={openManualTimeModal}
                       aria-label="Enter manual time onsite"
-                      className="min-h-[36px] px-3 rounded-lg border border-app-border bg-app-surface text-xs font-semibold hover:border-app-info inline-flex items-center gap-1.5"
+                      className="min-h-[36px] px-2.5 rounded-lg border border-app-border bg-app-surface text-xs font-semibold hover:border-app-info inline-flex items-center gap-1"
                     >
                       <Clock className="w-3.5 h-3.5 text-app-info" />
-                      <span>Manual Time</span>
+                      <span>Adjust</span>
                     </button>
                   </div>
                 )}
               </div>
             </div>
+          </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 border-t border-app-border text-sm">
-              <div className="p-4 sm:p-5 md:border-r md:border-b border-app-border">
-                <p className="font-kicker text-app-soft">Reported Problem</p>
-                <p className="mt-1.5 whitespace-pre-wrap">{selectedWO.reportedProblem || '—'}</p>
+          {/* Direct Inline Work Notes & Resolution (No modal needed) */}
+          <form
+            onSubmit={handleSaveInlineNotes}
+            className={designLayout === 'tiles' ? 'ops-panel p-4 sm:p-5 space-y-4' : 'space-y-4'}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">Job Notes & Resolution</h2>
+                <p className="text-xs text-app-soft">Update right here as you support — no separate edit screen needed</p>
               </div>
-              <div className="p-4 sm:p-5 md:border-b border-app-border">
-                <p className="font-kicker text-app-soft">Actions Performed</p>
-                <p className="mt-1.5 whitespace-pre-wrap">{selectedWO.actionsPerformed || '—'}</p>
+              <div className="flex items-center gap-2">
+                {detailSavedFlash && (
+                  <span className="text-xs font-semibold text-emerald-500 inline-flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5" />
+                    Saved
+                  </span>
+                )}
+                {detailNotesDirty && (
+                  <button
+                    type="submit"
+                    className="min-h-[36px] px-3.5 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold"
+                  >
+                    Save Notes
+                  </button>
+                )}
               </div>
-              <div className="p-4 sm:p-5 md:border-r border-app-border">
-                <p className="font-kicker text-app-soft">Parts Used</p>
-                <p className="mt-1.5 whitespace-pre-wrap">{selectedWO.partsUsed || 'None'}</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Problem / Request
+                </label>
+                <textarea
+                  rows={2}
+                  value={detailProblem}
+                  onChange={(e) => setDetailProblem(e.target.value)}
+                  placeholder="What is the reported issue or task?"
+                  className="w-full p-3 rounded-xl border border-app-border bg-app-surface text-sm"
+                />
               </div>
-              <div className="p-4 sm:p-5">
-                <p className="font-kicker text-app-soft">Verification & Final Resolution</p>
-                <p className="mt-1.5 whitespace-pre-wrap">
-                  {[selectedWO.testResults, selectedWO.finalResolution].filter(Boolean).join('\n') || 'Pending'}
-                </p>
+              <div>
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Work Done (Actions Performed)
+                </label>
+                <textarea
+                  rows={2}
+                  value={detailActions}
+                  onChange={(e) => setDetailActions(e.target.value)}
+                  placeholder="What did you check, adjust, or fix?"
+                  className="w-full p-3 rounded-xl border border-app-border bg-app-surface text-sm"
+                />
               </div>
-              {selectedWO.clientFacingNotes && (
-                <div className="p-4 sm:p-5 md:border-t md:border-r border-app-border bg-app-info/5">
-                  <p className="font-kicker text-app-info">Client-Facing Notes</p>
-                  <p className="mt-1.5 whitespace-pre-wrap">{selectedWO.clientFacingNotes}</p>
-                </div>
-              )}
-              {selectedWO.internalNotes && (
-                <div className="p-4 sm:p-5 md:border-t border-app-border bg-app-accent/5">
-                  <p className="font-kicker text-app-accent-text">Internal Technician Notes (Omitted from Client PDF)</p>
-                  <p className="mt-1.5 whitespace-pre-wrap">{selectedWO.internalNotes}</p>
+              <div>
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Parts Used (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={detailParts}
+                  onChange={(e) => setDetailParts(e.target.value)}
+                  placeholder="Cables, adapters, springs..."
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-app-soft mb-1">
+                  Resolution / Test Result
+                </label>
+                <input
+                  type="text"
+                  value={detailResolution}
+                  onChange={(e) => setDetailResolution(e.target.value)}
+                  placeholder="e.g. Verified stable across 3 test runs"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowDetailExtraNotes((v) => !v)}
+                className="text-xs font-semibold text-app-soft hover:text-app-text inline-flex items-center gap-1.5"
+              >
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDetailExtraNotes ? 'rotate-180' : ''}`} />
+                <span>{showDetailExtraNotes ? 'Hide client & internal notes' : 'Add client-facing or internal tech notes'}</span>
+              </button>
+
+              {showDetailExtraNotes && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-app-info mb-1">
+                      Client-Facing Notes (shown on Client PDF)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={detailClientNotes}
+                      onChange={(e) => setDetailClientNotes(e.target.value)}
+                      placeholder="Clean summary for the client..."
+                      className="w-full p-3 rounded-xl border border-app-border bg-app-surface text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-app-accent-text mb-1">
+                      Internal Tech Notes (private)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={detailInternalNotes}
+                      onChange={(e) => setDetailInternalNotes(e.target.value)}
+                      placeholder="Private tech handoff notes..."
+                      className="w-full p-3 rounded-xl border border-app-border bg-app-surface text-sm"
+                    />
+                  </div>
                 </div>
               )}
             </div>
-          </div>
+          </form>
 
-          {/* Dominant Inline AI Troubleshooting Copilot */}
+          {/* Inline AI Troubleshooting Copilot (Collapsed until requested) */}
+          {aiPanelOpen && (
           <section
             aria-label="AI Troubleshooting Copilot"
-            className={designLayout === 'tiles' ? 'ops-panel border-app-info/40 p-5 space-y-4' : 'border-t border-app-border pt-5 space-y-4'}
+            className={designLayout === 'tiles' ? 'ops-panel border-app-info/40 p-4 sm:p-5 space-y-4' : 'border-t border-app-border pt-5 space-y-4'}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1287,501 +1499,428 @@ ${docs.join('\n') || 'None attached'}`;
               </div>
             )}
           </section>
+          )}
 
-          {/* Linked Issues — Individual Tracking & Resolution */}
+          {/* Distinct Work Order Tasks — 1-Line Quick Add + Clean Checklist */}
           <section className={designLayout === 'tiles' ? 'ops-panel overflow-hidden' : 'border-t border-app-border pt-5'}>
-            <div className={designLayout === 'tiles' ? 'px-4 sm:px-5 py-3 border-b border-app-border bg-app-surface-2/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3' : 'ops-rule-header flex-col sm:flex-row sm:items-center gap-3'}>
+            <div className={designLayout === 'tiles' ? 'px-4 sm:px-5 py-3 border-b border-app-border bg-app-surface-2/35 flex flex-wrap items-center justify-between gap-2' : 'ops-rule-header flex-wrap gap-2'}>
               <div>
                 <h2 className="text-sm font-bold">
-                  Linked Issues ({linkedIncidents.length})
+                  Checklist Tasks ({taskSummary.resolved}/{taskSummary.total})
                 </h2>
-                <p className="text-xs text-app-soft">
-                  Track and resolve each issue independently within this work order
-                </p>
               </div>
-
-              {availableUnlinkedIncidents.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <select
-                    aria-label="Select issue to link to work order"
-                    value={issueToLinkId}
-                    onChange={(e) => setIssueToLinkId(e.target.value)}
-                    className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-xs sm:text-sm max-w-[260px]"
-                  >
-                    <option value="">+ Link another issue…</option>
-                    {availableUnlinkedIncidents.map((inc) => (
-                      <option key={inc.id} value={inc.id}>
-                        {inc.readableId} — {inc.title} ({inc.status})
-                      </option>
-                    ))}
-                  </select>
+              {taskSummary.total > 0 && (
+                <p className="text-xs font-mono-tabular text-app-soft">
+                  {taskSummary.pending} pending · {taskSummary.inProgress} in progress{taskSummary.blocked > 0 ? ` · ${taskSummary.blocked} blocked` : ''}
+                </p>
+              )}
+            </div>
+            <div className={designLayout === 'tiles' ? 'p-4 sm:p-5 space-y-3' : 'py-3 space-y-3'}>
+              <form onSubmit={handleAddInlineTask} className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={newTaskTitle}
+                    onChange={(e) => setNewTaskTitle(e.target.value)}
+                    placeholder="Add task (e.g. Swap USB cable on Rig 02)..."
+                    aria-label="New task title"
+                    className="flex-1 min-h-[42px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
+                  />
                   <button
                     type="button"
-                    disabled={!issueToLinkId}
-                    onClick={handleLinkAdditionalIssue}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 shrink-0"
+                    onClick={() => setShowNewTaskOptions((v) => !v)}
+                    title="Optional asset, issue, or note"
+                    aria-label="Toggle task link options"
+                    className={`min-h-[42px] min-w-[42px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center ${
+                      showNewTaskOptions ? 'border-app-accent text-app-accent-text bg-app-accent/10' : 'border-app-border text-app-soft hover:text-app-text'
+                    }`}
                   >
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>Link</span>
+                    <SlidersHorizontal className="w-4 h-4" />
                   </button>
+                  <button
+                    type="submit"
+                    className="min-h-[42px] px-4 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs sm:text-sm font-semibold shrink-0"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {showNewTaskOptions && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                    <select
+                      aria-label="Task asset"
+                      value={newTaskAssetId}
+                      onChange={(e) => setNewTaskAssetId(e.target.value)}
+                      className="min-h-[40px] px-3 rounded-xl border border-app-border bg-app-surface text-xs"
+                    >
+                      <option value="">{asset ? `Default: ${asset.readableId}` : 'Any Asset'}</option>
+                      {clientAssets.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.readableId} — {a.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Task linked issue"
+                      value={newTaskIncidentId}
+                      onChange={(e) => setNewTaskIncidentId(e.target.value)}
+                      className="min-h-[40px] px-3 rounded-xl border border-app-border bg-app-surface text-xs"
+                    >
+                      <option value="">No linked issue</option>
+                      {linkedIncidents.map((inc) => (
+                        <option key={inc.id} value={inc.id}>
+                          {inc.readableId} — {inc.title}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={newTaskNotes}
+                      onChange={(e) => setNewTaskNotes(e.target.value)}
+                      placeholder="Optional task note..."
+                      className="min-h-[40px] px-3 rounded-xl border border-app-border bg-app-surface text-xs"
+                    />
+                  </div>
+                )}
+              </form>
+
+              {woTasks.length === 0 ? (
+                <p className="text-xs text-app-soft">
+                  No checklist items yet. Type above to add quick tasks for this visit.
+                </p>
+              ) : (
+                <div className="divide-y divide-app-border">
+                  {woTasks.map((task) => {
+                    const taskAsset = task.assetId ? db.assets.find((a) => a.id === task.assetId) : undefined;
+                    const taskInc = task.incidentId ? db.incidents.find((i) => i.id === task.incidentId) : undefined;
+                    const resVal = taskDraftResolutions[task.id] ?? task.resolutionNote ?? '';
+                    const isResolved = task.status === 'Resolved';
+                    const isExpanded = Boolean(expandedTaskIds[task.id]);
+                    return (
+                      <div key={task.id} className="py-2.5 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleUpdateTaskStatus(task.id, isResolved ? 'Pending' : 'Resolved')
+                              }
+                              aria-label={isResolved ? `Reopen task ${task.title}` : `Resolve task ${task.title}`}
+                              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+                            >
+                              {isResolved ? (
+                                <CheckSquare className="w-5 h-5 text-emerald-500" />
+                              ) : (
+                                <Square className="w-5 h-5 text-app-soft" />
+                              )}
+                            </button>
+                            <div className="min-w-0 pt-1">
+                              <p className={`text-sm font-medium ${isResolved ? 'line-through text-app-soft' : ''}`}>
+                                {task.title}
+                              </p>
+                              {(taskAsset || taskInc || task.resolutionNote) && (
+                                <p className="text-xs text-app-soft font-mono-tabular mt-0.5 truncate">
+                                  {[
+                                    taskAsset ? taskAsset.name : '',
+                                    taskInc ? taskInc.readableId : '',
+                                    task.resolutionNote ? `Note: ${task.resolutionNote}` : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <select
+                              aria-label={`Status for ${task.title}`}
+                              value={task.status}
+                              onChange={(e) =>
+                                void handleUpdateTaskStatus(task.id, e.target.value as WorkOrderTaskStatus)
+                              }
+                              className="min-h-[34px] px-2 rounded-lg border border-app-border bg-app-surface text-[11px] font-semibold"
+                            >
+                              {WORK_ORDER_TASK_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedTaskIds((prev) => ({...prev, [task.id]: !prev[task.id]}))
+                              }
+                              aria-label={`More options for ${task.title}`}
+                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-app-border text-app-soft hover:text-app-text"
+                            >
+                              <MoreHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="flex flex-wrap gap-2 pl-10 pt-1">
+                            <input
+                              type="text"
+                              value={resVal}
+                              onChange={(e) =>
+                                setTaskDraftResolutions((prev) => ({
+                                  ...prev,
+                                  [task.id]: e.target.value,
+                                }))
+                              }
+                              onBlur={() => void handleSaveTaskResolutionNote(task.id)}
+                              placeholder="Resolution / verification note..."
+                              className="flex-1 min-w-[180px] min-h-[36px] px-3 rounded-lg border border-app-border bg-app-surface text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => triggerTroubleshootForTask(task)}
+                              className="min-h-[36px] px-2.5 rounded-lg border border-app-info/60 text-app-info text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <Bot className="w-3.5 h-3.5" />
+                              <span>AI Help</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteTask(task.id)}
+                              aria-label={`Delete task ${task.title}`}
+                              className="min-h-[36px] px-2.5 rounded-lg border border-app-border text-xs text-rose-500 hover:bg-rose-500/10 inline-flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
+          </section>
 
-            <div className={designLayout === 'tiles' ? 'p-4 sm:p-5 space-y-4' : 'py-3 space-y-4'}>
-            {linkedIncidents.length === 0 ? (
-              <p className="text-sm text-app-soft">
-                No issue records linked yet. Link one or more open issues above, or add standalone tasks below.
-              </p>
-            ) : (
-              <div className="divide-y divide-app-border">
-                {linkedIncidents.map((inc) => {
-                  const incAsset = db.assets.find((a) => a.id === inc.assetId);
-                  const open = isIncidentOpen(inc);
-                  const resValue = issueResolutionNotes[inc.id] ?? inc.resolution ?? '';
-                  return (
-                    <div key={inc.id} className="py-4 first:pt-0 last:pb-0 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-mono-tabular text-app-soft">
-                            {inc.readableId} · {incAsset ? `${incAsset.readableId} (${incAsset.name})` : 'Asset unassigned'}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => navigateToIncident(inc.id)}
-                            className="text-sm font-bold text-left hover:text-app-accent-text transition-colors mt-0.5"
-                          >
-                            {inc.title}
-                          </button>
-                          {inc.symptoms && (
-                            <p className="text-xs text-app-soft mt-1">
-                              Symptoms: {inc.symptoms}
+          {/* Linked Issues — Compact List */}
+          {(linkedIncidents.length > 0 || availableUnlinkedIncidents.length > 0) && (
+            <section className={designLayout === 'tiles' ? 'ops-panel overflow-hidden' : 'border-t border-app-border pt-5'}>
+              <div className={designLayout === 'tiles' ? 'px-4 sm:px-5 py-3 border-b border-app-border bg-app-surface-2/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3' : 'ops-rule-header flex-col sm:flex-row sm:items-center gap-3'}>
+                <h2 className="text-sm font-bold">
+                  Linked Issues ({linkedIncidents.length})
+                </h2>
+
+                {availableUnlinkedIncidents.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="Select issue to link to work order"
+                      value={issueToLinkId}
+                      onChange={(e) => setIssueToLinkId(e.target.value)}
+                      className="min-h-[38px] px-2.5 rounded-lg border border-app-border bg-app-surface text-xs max-w-[240px]"
+                    >
+                      <option value="">+ Link issue…</option>
+                      {availableUnlinkedIncidents.map((inc) => (
+                        <option key={inc.id} value={inc.id}>
+                          {inc.readableId} — {inc.title} ({inc.status})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!issueToLinkId}
+                      onClick={handleLinkAdditionalIssue}
+                      className="min-h-[38px] px-3 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 shrink-0"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Link</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {linkedIncidents.length > 0 && (
+                <div className={designLayout === 'tiles' ? 'p-4 sm:p-5 divide-y divide-app-border' : 'py-2 divide-y divide-app-border'}>
+                  {linkedIncidents.map((inc) => {
+                    const incAsset = db.assets.find((a) => a.id === inc.assetId);
+                    const open = isIncidentOpen(inc);
+                    const resValue = issueResolutionNotes[inc.id] ?? inc.resolution ?? '';
+                    return (
+                      <div key={inc.id} className="py-3 first:pt-1 last:pb-1 space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-mono-tabular text-app-soft">
+                              {inc.readableId} · {incAsset ? incAsset.name : 'Asset unassigned'} · {inc.severity}
                             </p>
-                          )}
+                            <button
+                              type="button"
+                              onClick={() => navigateToIncident(inc.id)}
+                              className="text-sm font-semibold text-left hover:text-app-accent-text transition-colors mt-0.5"
+                            >
+                              {inc.title}
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <StatusLabel status={inc.status} />
+                            <button
+                              type="button"
+                              onClick={() => triggerTroubleshootForIssue(inc)}
+                              className="min-h-[34px] px-2.5 rounded-lg border border-app-info/60 text-app-info text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <Bot className="w-3.5 h-3.5" />
+                              <span>AI</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUnlinkIssue(inc.id)}
+                              aria-label={`Unlink ${inc.readableId}`}
+                              className="min-h-[34px] px-2.5 rounded-lg border border-app-border text-xs text-app-soft hover:text-rose-500"
+                            >
+                              Unlink
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <StatusLabel status={inc.severity} />
-                          <StatusLabel status={inc.status} />
-                          <button
-                            type="button"
-                            onClick={() => triggerTroubleshootForIssue(inc)}
-                            className="min-h-[38px] px-2.5 rounded-lg border border-app-info/60 text-app-info text-xs font-semibold inline-flex items-center gap-1"
-                          >
-                            <Bot className="w-3.5 h-3.5" />
-                            <span>Troubleshoot AI</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleUnlinkIssue(inc.id)}
-                            aria-label={`Unlink ${inc.readableId}`}
-                            className="min-h-[38px] px-2.5 rounded-lg border border-app-border text-xs text-app-soft hover:text-rose-500"
-                          >
-                            Unlink
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-                        <input
-                          type="text"
-                          value={resValue}
-                          onChange={(e) =>
-                            setIssueResolutionNotes((prev) => ({
-                              ...prev,
-                              [inc.id]: e.target.value,
-                            }))
-                          }
-                          placeholder={`Resolution summary for ${inc.readableId} (recorded when resolved)...`}
-                          className="flex-1 min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-xs sm:text-sm"
-                        />
-                        {open ? (
-                          <div className="flex flex-wrap gap-1.5 shrink-0">
-                            {inc.status !== 'Investigating' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleTransitionIndividualIssue(inc, 'Investigating')}
-                                className="min-h-[42px] px-3 rounded-xl border border-app-border text-xs font-semibold"
-                              >
-                                Investigating
-                              </button>
-                            )}
-                            {inc.status !== 'Monitoring' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleTransitionIndividualIssue(inc, 'Monitoring')}
-                                className="min-h-[42px] px-3 rounded-xl border border-app-border text-xs font-semibold"
-                              >
-                                Monitoring
-                              </button>
-                            )}
+                        {open && (
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={resValue}
+                              onChange={(e) =>
+                                setIssueResolutionNotes((prev) => ({
+                                  ...prev,
+                                  [inc.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={`Resolution note for ${inc.readableId} (optional)...`}
+                              className="flex-1 min-h-[38px] px-3 rounded-lg border border-app-border bg-app-surface text-xs"
+                            />
                             <button
                               type="button"
                               onClick={() => void handleResolveIndividualIssue(inc)}
-                              className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1"
+                              className="min-h-[38px] px-3.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>Resolve Issue</span>
                             </button>
                           </div>
-                        ) : (
-                          <span className="text-xs font-semibold text-emerald-500 px-2 whitespace-nowrap">
-                            {inc.status} {inc.recoveredAt ? `· ${formatDateTime(inc.recoveredAt, db.settings.timeZone, db.settings.dateFormat)}` : ''}
-                          </span>
                         )}
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            </div>
-          </section>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
 
-          {/* Distinct Work Order Tasks — Individual Tracking & Resolution */}
-          <section className={designLayout === 'tiles' ? 'ops-panel overflow-hidden' : 'border-t border-app-border pt-5'}>
-            <div className={designLayout === 'tiles' ? 'px-4 sm:px-5 py-3 border-b border-app-border bg-app-surface-2/35 flex flex-wrap items-center justify-between gap-2' : 'ops-rule-header flex-wrap gap-2'}>
+          {/* Chronological Work Activity Log (Collapsed by default so screen stays clean) */}
+          <section className={designLayout === 'tiles' ? 'ops-panel overflow-hidden' : 'border-t border-app-border pt-4'}>
+            <button
+              type="button"
+              onClick={() => setActivitySectionOpen((v) => !v)}
+              className={
+                designLayout === 'tiles'
+                  ? 'w-full px-4 sm:px-5 py-3 flex items-center justify-between text-left hover:bg-app-surface-2/30 transition-colors'
+                  : 'w-full py-2 flex items-center justify-between text-left'
+              }
+            >
               <div>
                 <h2 className="text-sm font-bold">
-                  Work Order Tasks ({taskSummary.resolved}/{taskSummary.total} Resolved)
+                  Detailed Activity Log ({selectedWO.activities.length})
                 </h2>
                 <p className="text-xs text-app-soft">
-                  Break multi-issue visits into individually tracked tasks and verify each one
+                  Optional timestamped step-by-step technician log
                 </p>
               </div>
-              {taskSummary.total > 0 && (
-                <p className="text-xs font-mono-tabular text-app-soft">
-                  {taskSummary.pending} pending · {taskSummary.inProgress} in progress · {taskSummary.blocked} blocked
-                </p>
-              )}
-            </div>
-            <div className={designLayout === 'tiles' ? 'p-4 sm:p-5 space-y-4' : 'py-3 space-y-4'}>
-
-            {/* Quick Add Task Form */}
-            <form
-              onSubmit={handleAddInlineTask}
-              className="rounded-xl border border-app-border bg-app-bg p-4 space-y-3"
-            >
-              <p className="text-xs font-semibold text-app-soft">
-                Add Individual Task
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <input
-                  type="text"
-                  required
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="Task title (e.g. Swap USB cable on Rig 02)"
-                  aria-label="New task title"
-                  className="sm:col-span-3 min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
-                />
-                <select
-                  aria-label="Task asset"
-                  value={newTaskAssetId}
-                  onChange={(e) => setNewTaskAssetId(e.target.value)}
-                  className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-xs sm:text-sm"
-                >
-                  <option value="">{asset ? `Default: ${asset.readableId}` : 'General / No specific asset'}</option>
-                  {clientAssets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.readableId} — {a.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Task linked issue"
-                  value={newTaskIncidentId}
-                  onChange={(e) => setNewTaskIncidentId(e.target.value)}
-                  className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-xs sm:text-sm"
-                >
-                  <option value="">Standalone task (no issue link)</option>
-                  {linkedIncidents.map((inc) => (
-                    <option key={inc.id} value={inc.id}>
-                      {inc.readableId} — {inc.title}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newTaskNotes}
-                    onChange={(e) => setNewTaskNotes(e.target.value)}
-                    placeholder="Notes (optional)"
-                    className="flex-1 min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-xs sm:text-sm"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[44px] px-4 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs sm:text-sm font-semibold shrink-0"
-                  >
-                    Add Task
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            {woTasks.length === 0 ? (
-              <p className="text-sm text-app-soft">
-                No tasks added yet. Add tasks manually above or generate them from AI Troubleshooting.
-              </p>
-            ) : (
-              <div className="divide-y divide-app-border">
-                {woTasks.map((task) => {
-                  const taskAsset = task.assetId ? db.assets.find((a) => a.id === task.assetId) : undefined;
-                  const taskInc = task.incidentId ? db.incidents.find((i) => i.id === task.incidentId) : undefined;
-                  const resVal = taskDraftResolutions[task.id] ?? task.resolutionNote ?? '';
-                  const isResolved = task.status === 'Resolved';
-                  return (
-                    <div key={task.id} className="py-3.5 space-y-2.5">
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleUpdateTaskStatus(task.id, isResolved ? 'Pending' : 'Resolved')
-                            }
-                            aria-label={isResolved ? `Reopen task ${task.title}` : `Resolve task ${task.title}`}
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
-                          >
-                            {isResolved ? (
-                              <CheckSquare className="w-5 h-5 text-emerald-500" />
-                            ) : (
-                              <Square className="w-5 h-5 text-app-soft" />
-                            )}
-                          </button>
-                          <div className="min-w-0">
-                            <p className={`text-sm font-semibold ${isResolved ? 'line-through text-app-soft' : ''}`}>
-                              {task.title}
-                            </p>
-                            <p className="text-xs text-app-soft font-mono-tabular mt-0.5">
-                              {taskAsset ? `${taskAsset.readableId} (${taskAsset.name})` : 'General'}
-                              {taskInc ? ` · ${taskInc.readableId}` : ''}
-                              {task.completedAt
-                                ? ` · Resolved ${formatDateTime(task.completedAt, db.settings.timeZone, db.settings.dateFormat)}`
-                                : ''}
-                            </p>
-                            {task.notes && (
-                              <p className="text-xs text-app-soft mt-1">{task.notes}</p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <select
-                            aria-label={`Status for ${task.title}`}
-                            value={task.status}
-                            onChange={(e) =>
-                              void handleUpdateTaskStatus(task.id, e.target.value as WorkOrderTaskStatus)
-                            }
-                            className="min-h-[38px] px-2.5 rounded-lg border border-app-border bg-app-bg text-xs font-semibold"
-                          >
-                            {WORK_ORDER_TASK_STATUSES.map((st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => triggerTroubleshootForTask(task)}
-                            className="min-h-[38px] px-2.5 rounded-lg border border-app-info/60 text-app-info text-xs font-semibold inline-flex items-center gap-1"
-                          >
-                            <Bot className="w-3.5 h-3.5" />
-                            <span>AI Help</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteTask(task.id)}
-                            aria-label={`Delete task ${task.title}`}
-                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-app-border text-app-soft hover:text-rose-500"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2 pl-9">
-                        <input
-                          type="text"
-                          value={resVal}
-                          onChange={(e) =>
-                            setTaskDraftResolutions((prev) => ({
-                              ...prev,
-                              [task.id]: e.target.value,
-                            }))
-                          }
-                          onBlur={() => void handleSaveTaskResolutionNote(task.id)}
-                          placeholder="Verification / resolution note for this task..."
-                          className="flex-1 min-h-[38px] px-3 rounded-lg border border-app-border bg-app-bg text-xs"
-                        />
-                        {!isResolved && (
-                          <button
-                            type="button"
-                            onClick={() => void handleUpdateTaskStatus(task.id, 'Resolved')}
-                            className="min-h-[38px] px-3 rounded-lg bg-emerald-600 text-white text-xs font-semibold shrink-0"
-                          >
-                            Resolve
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            </div>
-          </section>
-
-          {/* Chronological Work Activity Log */}
-          <section className={designLayout === 'tiles' ? 'ops-panel overflow-hidden' : 'border-t border-app-border pt-5'}>
-            <div className={designLayout === 'tiles' ? 'px-4 sm:px-5 py-3 border-b border-app-border bg-app-surface-2/35 flex items-center justify-between' : 'ops-rule-header'}>
-              <h2 className="text-sm font-bold">
-                Chronological Work Activities ({selectedWO.activities.length})
-              </h2>
-            </div>
-            <div className={designLayout === 'tiles' ? 'p-4 sm:p-5 space-y-4' : 'py-3 space-y-4'}>
-
-            <form onSubmit={handleAddActivity} className="rounded-lg border border-app-border bg-app-bg p-4 space-y-3">
-              <p className="text-xs font-semibold text-app-soft">
-                Log New Service Activity
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <select
-                  aria-label="Activity category"
-                  value={actCategory}
-                  onChange={(e) => setActCategory(e.target.value as ActivityCategory)}
-                  className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
-                >
-                  {ACTIVITY_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={0}
-                  value={actMinutes}
-                  onChange={(e) => setActMinutes(e.target.value)}
-                  placeholder="Minutes"
-                  aria-label="Activity duration in minutes"
-                  className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-sm tabular-nums"
-                />
-                <input
-                  type="text"
-                  value={actResult}
-                  onChange={(e) => setActResult(e.target.value)}
-                  placeholder="Result (e.g. Verified stable)"
-                  className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
-                />
-              </div>
-
-              {(linkedIncidents.length > 0 || woTasks.length > 0 || clientAssets.length > 1) && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <select
-                    aria-label="Activity asset"
-                    value={actAssetId}
-                    onChange={(e) => setActAssetId(e.target.value)}
-                    className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-xs sm:text-sm"
-                  >
-                    <option value="">{asset ? `Asset: ${asset.readableId}` : 'General / Multi-Asset'}</option>
-                    {clientAssets.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.readableId} — {a.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Activity related issue"
-                    value={actIncidentId}
-                    onChange={(e) => setActIncidentId(e.target.value)}
-                    className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-xs sm:text-sm"
-                  >
-                    <option value="">Any / General Issue</option>
-                    {linkedIncidents.map((inc) => (
-                      <option key={inc.id} value={inc.id}>
-                        {inc.readableId} — {inc.title}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Activity related task"
-                    value={actTaskId}
-                    onChange={(e) => setActTaskId(e.target.value)}
-                    className="min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-xs sm:text-sm"
-                  >
-                    <option value="">Any / General Task</option>
-                    {woTasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <input
-                type="text"
-                required
-                value={actDesc}
-                onChange={(e) => setActDesc(e.target.value)}
-                placeholder="What was tested, adjusted, or replaced?"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
+              <ChevronDown
+                className={`w-4 h-4 text-app-soft transition-transform ${activitySectionOpen ? 'rotate-180' : ''}`}
               />
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="text"
-                  value={actObs}
-                  onChange={(e) => setActObs(e.target.value)}
-                  placeholder="Technician observation (optional)"
-                  className="flex-1 min-h-[44px] px-3 rounded-xl border border-app-border bg-app-surface text-sm"
-                />
-                <button
-                  type="submit"
-                  className="min-h-[44px] px-5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold shrink-0"
-                >
-                  Add Activity
-                </button>
-              </div>
-            </form>
+            </button>
 
-            {selectedWO.activities.length === 0 ? (
-              <p className="text-sm text-app-soft">
-                No activities logged yet. Record each step incrementally during your visit.
-              </p>
-            ) : (
-              <div className="divide-y divide-app-border">
-                {selectedWO.activities.map((act) => {
-                  const actInc = act.incidentId ? db.incidents.find((i) => i.id === act.incidentId) : undefined;
-                  const actTask = act.taskId ? woTasks.find((t) => t.id === act.taskId) : undefined;
-                  const actAsset = act.assetId ? db.assets.find((a) => a.id === act.assetId) : undefined;
-                  return (
-                    <div key={act.id} className="py-3 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-mono-tabular font-semibold text-app-accent-text">
-                          {act.readableId} · {act.category} · {act.durationMinutes} min
-                          {actInc ? ` · ${actInc.readableId}` : ''}
-                          {actAsset ? ` · ${actAsset.readableId}` : ''}
-                        </span>
-                        <span className="text-xs text-app-soft font-mono-tabular">
-                          {formatDateTime(act.timestamp, db.settings.timeZone, db.settings.dateFormat)}
-                        </span>
-                      </div>
-                      <p className="text-sm font-medium">{act.description}</p>
-                      {(actTask || act.observation || act.result) && (
-                        <p className="text-xs text-app-soft">
-                          {actTask ? `Task: ${actTask.title}` : ''}
-                          {actTask && (act.observation || act.result) ? ' · ' : ''}
-                          {act.observation ? `Observation: ${act.observation}` : ''}
-                          {act.observation && act.result ? ' · ' : ''}
-                          {act.result ? `Result: ${act.result}` : ''}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
+            {activitySectionOpen && (
+              <div className={designLayout === 'tiles' ? 'p-4 sm:p-5 border-t border-app-border space-y-4' : 'py-3 space-y-4'}>
+                <form onSubmit={handleAddActivity} className="rounded-lg border border-app-border bg-app-bg p-3.5 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <select
+                      aria-label="Activity category"
+                      value={actCategory}
+                      onChange={(e) => setActCategory(e.target.value as ActivityCategory)}
+                      className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface text-xs sm:text-sm"
+                    >
+                      {ACTIVITY_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={0}
+                      value={actMinutes}
+                      onChange={(e) => setActMinutes(e.target.value)}
+                      placeholder="Minutes"
+                      aria-label="Activity duration in minutes"
+                      className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface text-xs sm:text-sm tabular-nums"
+                    />
+                    <input
+                      type="text"
+                      value={actResult}
+                      onChange={(e) => setActResult(e.target.value)}
+                      placeholder="Result (optional)"
+                      className="min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={actDesc}
+                      onChange={(e) => setActDesc(e.target.value)}
+                      placeholder="What was tested, adjusted, or replaced?"
+                      className="flex-1 min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[40px] px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs sm:text-sm font-semibold shrink-0"
+                    >
+                      Log Activity
+                    </button>
+                  </div>
+                </form>
+
+                {selectedWO.activities.length === 0 ? (
+                  <p className="text-xs text-app-soft">
+                    No detailed activities logged yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-app-border">
+                    {selectedWO.activities.map((act) => {
+                      const actAsset = act.assetId ? db.assets.find((a) => a.id === act.assetId) : undefined;
+                      return (
+                        <div key={act.id} className="py-2.5 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono-tabular font-semibold text-app-accent-text">
+                              {act.readableId} · {act.category} · {act.durationMinutes} min
+                              {actAsset ? ` · ${actAsset.readableId}` : ''}
+                            </span>
+                            <span className="text-xs text-app-soft font-mono-tabular">
+                              {formatDateTime(act.timestamp, db.settings.timeZone, db.settings.dateFormat)}
+                            </span>
+                          </div>
+                          <p className="text-sm">{act.description}</p>
+                          {(act.observation || act.result) && (
+                            <p className="text-xs text-app-soft">
+                              {[act.observation, act.result].filter(Boolean).join(' · ')}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
-            </div>
           </section>
 
           {/* Completion Confirmation Dialog with Opt-In Issue Resolution */}
@@ -2049,7 +2188,7 @@ ${docs.join('\n') || 'None attached'}`;
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
             <div className="relative flex-1 min-w-0">
               <Search className="w-4 h-4 text-app-soft absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -2061,19 +2200,27 @@ ${docs.join('\n') || 'None attached'}`;
                 className="w-full min-h-[40px] pl-9 pr-3 rounded-lg border border-app-border bg-app-surface text-sm"
               />
             </div>
-            <select
-              aria-label="Filter work orders by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="min-h-[40px] max-w-[144px] sm:max-w-[220px] px-2.5 sm:px-3 rounded-lg border border-app-border bg-app-surface text-xs sm:text-sm shrink-0"
-            >
-              <option value="ALL">All Statuses</option>
-              {WORK_ORDER_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-app-surface border border-app-border shrink-0 overflow-x-auto">
+              {[
+                {id: 'ALL', label: 'All'},
+                {id: 'OPEN', label: 'Open'},
+                {id: 'In Progress', label: 'In Progress'},
+                {id: 'Completed', label: 'Completed'},
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+                    statusFilter === tab.id
+                      ? 'bg-app-accent text-app-accent-fg'
+                      : 'text-app-soft hover:text-app-text'
+                  }`}
+                >
+                  {tab.label}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
 
           {filteredWOs.length === 0 ? (
@@ -2133,7 +2280,7 @@ ${docs.join('\n') || 'None attached'}`;
                         onClick={() => setSelectedWorkOrderId(previewWo.id)}
                         className="min-h-[36px] px-3.5 rounded-lg bg-app-accent text-app-accent-fg text-xs font-semibold shrink-0"
                       >
-                        Open Full Inspector
+                        Open Work Order
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-6 text-sm">
@@ -2189,14 +2336,19 @@ ${docs.join('\n') || 'None attached'}`;
         </div>
       )}
 
-      {/* Create / Edit Modal */}
+      {/* Streamlined Create / Edit Modal (Progressive Disclosure) */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md sm:p-4">
-          <div className="w-full sm:max-w-2xl max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
+          <div className="w-full sm:max-w-xl max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
             <div className="px-5 py-3.5 border-b border-app-border bg-app-surface-2/40 flex items-center justify-between">
-              <h2 className="text-base font-bold">
-                {editingWO ? `Edit ${editingWO.readableId}` : 'Create Work Order'}
-              </h2>
+              <div>
+                <h2 className="text-base font-bold">
+                  {editingWO ? `Edit ${editingWO.readableId}` : 'New Work Order'}
+                </h2>
+                {!editingWO && (
+                  <p className="text-[11px] text-app-soft">Just the essentials — you can add notes & tasks anytime</p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
@@ -2215,120 +2367,26 @@ ${docs.join('\n') || 'None attached'}`;
               )}
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Work Order Title *</label>
+                <label className="block text-xs font-semibold mb-1">What needs doing? *</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. NXGN Sim Floor Multi-Issue Troubleshooting Visit"
+                  placeholder="e.g. Sim Rig 02 pedal calibration"
                   className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
                 />
               </div>
 
-              {/* Multi-Issue Selection */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold">
-                    Related Issues ({selectedIncidentIds.length} selected)
-                  </label>
-                  {selectedIncidentIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedIncidentIds([])}
-                      className="text-xs text-app-soft hover:text-rose-500"
-                    >
-                      Clear selection
-                    </button>
-                  )}
-                </div>
-                {clientIncidents.length === 0 ? (
-                  <p className="text-xs text-app-soft p-3 rounded-xl border border-app-border bg-app-bg">
-                    No issues logged for this client yet (independent work order).
-                  </p>
-                ) : (
-                  <div className="max-h-40 overflow-y-auto rounded-xl border border-app-border bg-app-bg divide-y divide-app-border px-3">
-                    {clientIncidents.map((inc) => {
-                      const checked = selectedIncidentIds.includes(inc.id);
-                      return (
-                        <label
-                          key={inc.id}
-                          className="py-2.5 flex items-start gap-2.5 text-xs cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleFormIncident(inc.id)}
-                            className="mt-0.5 accent-app-accent"
-                          />
-                          <span className="flex-1 min-w-0">
-                            <span className="font-mono-tabular font-semibold">{inc.readableId}</span> — {inc.title}{' '}
-                            <span className="text-app-soft">({inc.severity} · {inc.status})</span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Distinct Tasks Builder inside Form */}
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  Tasks Checklist ({formTasks.length})
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={formNewTaskTitle}
-                    onChange={(e) => setFormNewTaskTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddFormTask();
-                      }
-                    }}
-                    placeholder="Add distinct task item..."
-                    className="flex-1 min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddFormTask}
-                    className="min-h-[44px] px-4 rounded-xl border border-app-border text-xs font-semibold shrink-0"
-                  >
-                    Add Task
-                  </button>
-                </div>
-                {formTasks.length > 0 && (
-                  <div className="mt-2 divide-y divide-app-border rounded-xl border border-app-border bg-app-bg px-3">
-                    {formTasks.map((t) => (
-                      <div key={t.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                        <span className="truncate">
-                          [{t.status}] {t.title}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setFormTasks((prev) => prev.filter((x) => x.id !== t.id))}
-                          aria-label={`Remove ${t.title}`}
-                          className="text-app-soft hover:text-rose-500 p-1"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Primary Affected Asset</label>
+                  <label className="block text-xs font-semibold mb-1">Affected Asset</label>
                   <select
                     value={assetId}
                     onChange={(e) => setAssetId(e.target.value)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
                   >
-                    <option value="">General / Facility-Wide / Multi-Asset</option>
+                    <option value="">General / Multi-Asset</option>
                     {clientAssets.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.readableId} — {a.name}
@@ -2351,137 +2409,263 @@ ${docs.join('\n') || 'None attached'}`;
                     ))}
                   </select>
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Priority</label>
-                  <select
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value as WorkOrderPriority)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  >
-                    <option value="Critical">Critical</option>
-                    <option value="High">High</option>
-                    <option value="Medium">Medium</option>
-                    <option value="Low">Low</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Status</label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as WorkOrderStatus)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  >
-                    {WORK_ORDER_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Time Onsite — Hours</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={999}
-                    aria-label="Form hours onsite"
-                    value={formHours}
-                    onChange={(e) => setFormHours(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm font-mono-tabular"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Time Onsite — Minutes</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={5999}
-                    aria-label="Form minutes onsite"
-                    value={formMinutes}
-                    onChange={(e) => setFormMinutes(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm font-mono-tabular"
-                  />
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Priority</label>
+                <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl border border-app-border bg-app-bg">
+                  {(['Low', 'Medium', 'High', 'Critical'] as WorkOrderPriority[]).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setPriority(lvl)}
+                      className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
+                        priority === lvl
+                          ? 'bg-app-accent text-app-accent-fg'
+                          : 'text-app-soft hover:text-app-text'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Reported Problem / Scope</label>
+                <label className="block text-xs font-semibold mb-1">Problem / Scope (Optional)</label>
                 <textarea
                   rows={2}
                   value={reportedProblem}
                   onChange={(e) => setReportedProblem(e.target.value)}
+                  placeholder="Brief description of what's wrong or requested..."
                   className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Actions Performed</label>
-                  <textarea
-                    rows={2}
-                    value={actionsPerformed}
-                    onChange={(e) => setActionsPerformed(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Parts Used</label>
-                  <textarea
-                    rows={2}
-                    value={partsUsed}
-                    onChange={(e) => setPartsUsed(e.target.value)}
-                    placeholder="Cables, springs, connectors..."
-                    className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
-              </div>
+              {/* Show Open Issues cleanly only when open issues exist (or already linked) */}
+              {(() => {
+                const openFormIssues = clientIncidents.filter((inc) => isIncidentOpen(inc));
+                const displayIssues = showClosedIssuesInForm
+                  ? clientIncidents
+                  : clientIncidents.filter((inc) => isIncidentOpen(inc) || selectedIncidentIds.includes(inc.id));
+                if (displayIssues.length === 0 && clientIncidents.length === 0) return null;
+                return (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold">
+                        Link Open Issues ({selectedIncidentIds.length} selected)
+                      </label>
+                      <div className="flex items-center gap-3">
+                        {clientIncidents.length > openFormIssues.length && (
+                          <button
+                            type="button"
+                            onClick={() => setShowClosedIssuesInForm((v) => !v)}
+                            className="text-xs text-app-soft hover:text-app-text"
+                          >
+                            {showClosedIssuesInForm ? 'Hide closed' : 'Show closed'}
+                          </button>
+                        )}
+                        {selectedIncidentIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedIncidentIds([])}
+                            className="text-xs text-app-soft hover:text-rose-500"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {displayIssues.length > 0 && (
+                      <div className="max-h-36 overflow-y-auto rounded-xl border border-app-border bg-app-bg divide-y divide-app-border px-3">
+                        {displayIssues.map((inc) => {
+                          const checked = selectedIncidentIds.includes(inc.id);
+                          return (
+                            <label
+                              key={inc.id}
+                              className="py-2 flex items-start gap-2.5 text-xs cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleFormIncident(inc.id)}
+                                className="mt-0.5 accent-app-accent"
+                              />
+                              <span className="flex-1 min-w-0">
+                                <span className="font-mono-tabular font-semibold">{inc.readableId}</span> — {inc.title}{' '}
+                                <span className="text-app-soft">({inc.severity})</span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Verification / Test Results</label>
-                  <textarea
-                    rows={2}
-                    value={testResults}
-                    onChange={(e) => setTestResults(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Final Resolution & Recommendations</label>
-                  <textarea
-                    rows={2}
-                    value={finalResolution}
-                    onChange={(e) => setFinalResolution(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
-              </div>
+              {/* Progressive Disclosure for Tasks, Status, Time & Resolution Fields */}
+              <div className="pt-1 border-t border-app-border">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedForm((v) => !v)}
+                  className="w-full min-h-[40px] flex items-center justify-between text-xs font-semibold text-app-soft hover:text-app-text"
+                >
+                  <span>More options — status, tasks, time & detailed notes</span>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedForm ? 'rotate-180' : ''}`} />
+                </button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Client-Facing Notes</label>
-                  <textarea
-                    rows={2}
-                    value={clientFacingNotes}
-                    onChange={(e) => setClientFacingNotes(e.target.value)}
-                    placeholder="Included on Client PDF"
-                    className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Internal Technician Notes</label>
-                  <textarea
-                    rows={2}
-                    value={internalNotes}
-                    onChange={(e) => setInternalNotes(e.target.value)}
-                    placeholder="Excluded from Client PDF"
-                    className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
-                  />
-                </div>
+                {showAdvancedForm && (
+                  <div className="pt-3 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Status</label>
+                        <select
+                          value={status}
+                          onChange={(e) => setStatus(e.target.value as WorkOrderStatus)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        >
+                          {WORK_ORDER_STATUSES.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Hours Onsite</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={999}
+                          aria-label="Form hours onsite"
+                          value={formHours}
+                          onChange={(e) => setFormHours(e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm font-mono-tabular"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Minutes Onsite</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={5999}
+                          aria-label="Form minutes onsite"
+                          value={formMinutes}
+                          onChange={(e) => setFormMinutes(e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm font-mono-tabular"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">
+                        Checklist Tasks ({formTasks.length})
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={formNewTaskTitle}
+                          onChange={(e) => setFormNewTaskTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddFormTask();
+                            }
+                          }}
+                          placeholder="Add checklist task..."
+                          className="flex-1 min-h-[42px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddFormTask}
+                          className="min-h-[42px] px-3.5 rounded-xl border border-app-border text-xs font-semibold shrink-0"
+                        >
+                          Add
+                        </button>
+                      </div>
+                      {formTasks.length > 0 && (
+                        <div className="mt-2 divide-y divide-app-border rounded-xl border border-app-border bg-app-bg px-3">
+                          {formTasks.map((t) => (
+                            <div key={t.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                              <span className="truncate">
+                                [{t.status}] {t.title}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setFormTasks((prev) => prev.filter((x) => x.id !== t.id))}
+                                aria-label={`Remove ${t.title}`}
+                                className="text-app-soft hover:text-rose-500 p-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Actions Performed</label>
+                        <textarea
+                          rows={2}
+                          value={actionsPerformed}
+                          onChange={(e) => setActionsPerformed(e.target.value)}
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Parts Used</label>
+                        <textarea
+                          rows={2}
+                          value={partsUsed}
+                          onChange={(e) => setPartsUsed(e.target.value)}
+                          placeholder="Cables, springs, connectors..."
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Verification / Test Results</label>
+                        <textarea
+                          rows={2}
+                          value={testResults}
+                          onChange={(e) => setTestResults(e.target.value)}
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Final Resolution</label>
+                        <textarea
+                          rows={2}
+                          value={finalResolution}
+                          onChange={(e) => setFinalResolution(e.target.value)}
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Client-Facing Notes</label>
+                        <textarea
+                          rows={2}
+                          value={clientFacingNotes}
+                          onChange={(e) => setClientFacingNotes(e.target.value)}
+                          placeholder="Included on Client PDF"
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Internal Technician Notes</label>
+                        <textarea
+                          rows={2}
+                          value={internalNotes}
+                          onChange={(e) => setInternalNotes(e.target.value)}
+                          placeholder="Excluded from Client PDF"
+                          className="w-full p-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="pt-3 border-t border-app-border flex justify-end gap-2">
@@ -2496,7 +2680,7 @@ ${docs.join('\n') || 'None attached'}`;
                   type="submit"
                   className="min-h-[44px] px-5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold"
                 >
-                  Save Work Order
+                  {editingWO ? 'Save Work Order' : 'Create Work Order'}
                 </button>
               </div>
             </form>

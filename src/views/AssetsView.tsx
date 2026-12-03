@@ -247,6 +247,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   const [detailDocLoading, setDetailDocLoading] = useState(false);
   const [detailDocFeedback, setDetailDocFeedback] = useState('');
   const [expandedDocIds, setExpandedDocIds] = useState<Record<string, boolean>>({});
+  const [showAssetAdvanced, setShowAssetAdvanced] = useState(false);
   const [formError, setFormError] = useState('');
 
   const activeClientStations = useMemo(
@@ -318,6 +319,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
       }))
     );
     resetDocTools();
+    setShowAssetAdvanced(false);
     setFormError('');
     setShowForm(true);
   };
@@ -346,6 +348,19 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
     setPhotos(asset.photos);
     setTroubleshootingGuide(asset.troubleshootingGuide ?? []);
     resetDocTools();
+    setShowAssetAdvanced(
+      Boolean(
+        asset.operatingSystem ||
+          asset.softwareVersion ||
+          asset.firmwareVersion ||
+          asset.ipAddress ||
+          asset.macAddress ||
+          asset.warrantyExpiry ||
+          asset.specs ||
+          asset.notes ||
+          asset.photos.length > 0
+      )
+    );
     setFormError('');
     setShowForm(true);
   };
@@ -1099,7 +1114,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
     const blob = generateInventoryAuditPdf(client, filteredAssets, db.settings);
     openPdfPreview(
       blob,
-      `sakinah-ops-inventory-${new Date().toISOString().slice(0, 10)}.pdf`,
+      `sakinah-tech-inventory-${new Date().toISOString().slice(0, 10)}.pdf`,
       'Equipment Discovery & Inventory Report'
     );
   };
@@ -3535,11 +3550,16 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
       {/* Add / Edit Asset Modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md sm:p-4">
-          <div className="w-full sm:max-w-2xl max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
+          <div className="w-full sm:max-w-xl max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
             <div className="px-5 py-3.5 border-b border-app-border bg-app-surface-2/40 flex items-center justify-between">
-              <h2 className="text-base font-bold text-app-text">
-                {editingAsset ? `Edit ${editingAsset.readableId}` : 'Register Physical Asset'}
-              </h2>
+              <div>
+                <h2 className="text-base font-bold text-app-text">
+                  {editingAsset ? `Edit ${editingAsset.readableId}` : 'Add Asset'}
+                </h2>
+                {!editingAsset && (
+                  <p className="text-[11px] text-app-soft">Fill the essentials now — add specs, IP, or docs later</p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
@@ -3557,40 +3577,26 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                 </div>
               )}
 
-              {/* Hardware Model Catalog Selector */}
-              <div className="rounded-xl border border-app-border bg-app-bg p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-app-text flex items-center gap-1.5">
-                    <Cpu className="w-3.5 h-3.5 text-app-info" />
-                    <span>Hardware Model Template (Optional)</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleSaveAssetFieldsAsModel}
-                    className="text-xs font-semibold text-app-accent-text hover:underline"
+              {/* Hardware Model Template (Compact) */}
+              {activeAssetModels.length > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <select
+                    aria-label="Apply hardware model template"
+                    value={modelId}
+                    onChange={(e) => handleApplyHardwareModel(e.target.value)}
+                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-app-border bg-app-bg text-xs text-app-text"
                   >
-                    + Save Specs as Reusable Model
-                  </button>
+                    <option value="">Optional: Auto-fill from Hardware Model…</option>
+                    {activeAssetModels.map((mdl) => (
+                      <option key={mdl.id} value={mdl.id}>
+                        {mdl.readableId} — {mdl.name} ({mdl.category})
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <select
-                  aria-label="Apply hardware model template"
-                  value={modelId}
-                  onChange={(e) => handleApplyHardwareModel(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-xl border border-app-border bg-app-surface text-xs text-app-text"
-                >
-                  <option value="">Custom / Manual Entry</option>
-                  {activeAssetModels.map((mdl) => (
-                    <option key={mdl.id} value={mdl.id}>
-                      {mdl.readableId} — {mdl.name} ({mdl.category})
-                    </option>
-                  ))}
-                </select>
-                {savedAsModelMsg && (
-                  <p className="text-xs font-semibold text-emerald-500">{savedAsModelMsg}</p>
-                )}
-              </div>
+              )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-semibold mb-1 text-app-text">Asset Name *</label>
                   <input
@@ -3618,22 +3624,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1 text-app-text">Operational Status</label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as AssetStatus)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm text-app-text"
-                  >
-                    {ASSET_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-app-text">Station / System Group</label>
+                  <label className="block text-xs font-semibold mb-1 text-app-text">Station / Group</label>
                   <div className="space-y-1.5">
                     {activeClientStations.length > 0 && (
                       <select
@@ -3650,7 +3641,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                         }}
                         className="w-full min-h-[40px] px-3 rounded-xl border border-app-border bg-app-bg text-xs text-app-text"
                       >
-                        <option value="">Type custom / new station name below…</option>
+                        <option value="">Type new station name below…</option>
                         {activeClientStations.map((st) => (
                           <option key={st.id} value={st.id}>
                             {st.name} ({st.readableId})
@@ -3676,25 +3667,38 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1 text-app-text">Manufacturer</label>
-                  <input
-                    type="text"
-                    value={manufacturer}
-                    onChange={(e) => setManufacturer(e.target.value)}
-                    placeholder="e.g. Heusinkveld, Simucube, Meta"
+                  <label className="block text-xs font-semibold mb-1 text-app-text">Status</label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as AssetStatus)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm text-app-text"
-                  />
+                  >
+                    {ASSET_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1 text-app-text">Model</label>
-                  <input
-                    type="text"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder="e.g. Ultimate+ 3-Pedal"
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm text-app-text"
-                  />
+                  <label className="block text-xs font-semibold mb-1 text-app-text">Manufacturer & Model</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={manufacturer}
+                      onChange={(e) => setManufacturer(e.target.value)}
+                      placeholder="Make"
+                      className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm text-app-text"
+                    />
+                    <input
+                      type="text"
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder="Model"
+                      className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm text-app-text"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -3703,11 +3707,41 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                     type="text"
                     value={serialNumber}
                     onChange={(e) => setSerialNumber(e.target.value)}
-                    placeholder="Verified serial number"
+                    placeholder="Optional serial #"
                     className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm font-mono text-app-text"
                   />
                 </div>
+              </div>
 
+              {/* Progressive Disclosure for Technical Specs, Network, Notes, Photos & Docs */}
+              <div className="pt-1 border-t border-app-border">
+                <button
+                  type="button"
+                  onClick={() => setShowAssetAdvanced((v) => !v)}
+                  className="w-full min-h-[40px] flex items-center justify-between text-xs font-semibold text-app-soft hover:text-app-text"
+                >
+                  <span>More details — tag, floor bay, IP/OS, warranty, photos & manuals</span>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showAssetAdvanced ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+
+              {showAssetAdvanced && (
+              <div className="space-y-4">
+              <div className="flex items-center justify-between rounded-xl border border-app-border bg-app-bg px-3 py-2">
+                <span className="text-xs text-app-soft">Save this hardware setup for reuse?</span>
+                <button
+                  type="button"
+                  onClick={handleSaveAssetFieldsAsModel}
+                  className="text-xs font-semibold text-app-accent-text hover:underline"
+                >
+                  + Save as Hardware Model
+                </button>
+              </div>
+              {savedAsModelMsg && (
+                <p className="text-xs font-semibold text-emerald-500">{savedAsModelMsg}</p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold mb-1 text-app-text">Asset Tag / Floor Location</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -4089,6 +4123,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                   </div>
                 )}
               </div>
+              </div>
+              )}
 
               <div className="pt-3 border-t border-app-border flex justify-end gap-2">
                 <button

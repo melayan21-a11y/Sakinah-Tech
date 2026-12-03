@@ -39,7 +39,7 @@ export const PWAInstallButton: React.FC<{compact?: boolean}> = ({compact = false
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
             <div className="w-full max-w-sm rounded-2xl bg-app-surface border border-app-border p-6 text-app-text shadow-2xl">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-base font-bold">Install Sakinah Ops</h3>
+                <h3 className="text-base font-bold">Install Sakinah Tech</h3>
                 <button
                   type="button"
                   onClick={() => setShowGuide(false)}
@@ -53,7 +53,7 @@ export const PWAInstallButton: React.FC<{compact?: boolean}> = ({compact = false
                 <ol className="space-y-2 text-sm text-app-muted list-decimal list-inside">
                   <li>Tap the <strong>Share</strong> icon in Safari.</li>
                   <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
-                  <li>Launch Sakinah Ops directly from your home screen.</li>
+                  <li>Launch Sakinah Tech directly from your home screen.</li>
                 </ol>
               ) : (
                 <ol className="space-y-2 text-sm text-app-muted list-decimal list-inside">

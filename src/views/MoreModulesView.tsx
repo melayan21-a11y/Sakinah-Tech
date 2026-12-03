@@ -1116,8 +1116,8 @@ const BackupExportModule: React.FC<{onBack: () => void}> = ({onBack}) => {
   const handleQrSheet = async () => {
     const client = db.clients.find((c) => c.id === activeClientId);
     const assets = db.assets.filter((a) => !a.archived && (!activeClientId || a.clientId === activeClientId));
-    const blob = await generateQrLabelSheetPdf(assets, client?.businessName || 'Sakinah Ops', db.settings);
-    openPdfPreview(blob, 'sakinah-ops-qr-labels.pdf', 'Printable Asset QR Label Sheet');
+    const blob = await generateQrLabelSheetPdf(assets, client?.businessName || 'Sakinah Tech', db.settings);
+    openPdfPreview(blob, 'sakinah-tech-qr-labels.pdf', 'Printable Asset QR Label Sheet');
   };
 
   return (

@@ -13,7 +13,7 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
   const [qrDataUrl, setQrDataUrl] = useState('');
 
   useEffect(() => {
-    const payload = `sakinah-ops://asset/${asset.readableId}`;
+    const payload = `sakinah-tech://asset/${asset.readableId}`;
     QRCode.toDataURL(payload, {
       width: 320,
       margin: 2,
@@ -65,7 +65,7 @@ export const QRDisplayModal: React.FC<QRDisplayModalProps> = ({asset, onClose}) 
           )}
           <div className="mt-3 text-center">
             <p className="text-xs font-mono font-semibold text-slate-900">
-              sakinah-ops://asset/{asset.readableId}
+              sakinah-tech://asset/{asset.readableId}
             </p>
             {asset.stationName && (
               <p className="text-xs text-slate-600 mt-0.5">{asset.stationName}</p>
@@ -122,7 +122,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
   const [retryCount, setRetryCount] = useState(0);
 
   const matchAsset = (rawValue: string): Asset | undefined => {
-    const cleaned = rawValue.replace('sakinah-ops://asset/', '').trim().toLowerCase();
+    const cleaned = rawValue.replace(/^sakinah-(?:tech|ops):\/\/asset\//i, '').trim().toLowerCase();
     return assetsRef.current.find(
       (a) =>
         a.readableId.toLowerCase() === cleaned ||
@@ -232,7 +232,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                 return;
               }
               setLastScannedCode(detectedRaw);
-              setLookupInput(detectedRaw.replace('sakinah-ops://asset/', '').trim());
+              setLookupInput(detectedRaw.replace(/^sakinah-(?:tech|ops):\/\/asset\//i, '').trim());
             }
           }
           timerId = window.setTimeout(scanTick, 180);
@@ -298,7 +298,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
           return;
         }
         setLastScannedCode(code.data);
-        setLookupInput(code.data.replace('sakinah-ops://asset/', '').trim());
+        setLookupInput(code.data.replace(/^sakinah-(?:tech|ops):\/\/asset\//i, '').trim());
       } else {
         setCameraError('No QR code detected in that photo. Try moving closer or lookup below.');
       }

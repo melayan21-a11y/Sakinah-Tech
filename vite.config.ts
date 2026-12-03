@@ -21,8 +21,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Sakinah Ops',
-          short_name: 'Sakinah Ops',
+          name: 'Sakinah Tech',
+          short_name: 'Sakinah Tech',
           description:
             'Sakinah Systems Technology Operations Platform for equipment inventory, troubleshooting, work orders, and trending.',
           theme_color: '#091819',

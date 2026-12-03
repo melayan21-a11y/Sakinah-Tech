@@ -843,7 +843,7 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
   if (typeof obj.schemaVersion !== 'number' || !Array.isArray(obj.clients) || !Array.isArray(obj.assets)) {
     return {
       valid: false,
-      error: 'Missing required Sakinah Ops backup fields (schemaVersion, clients, assets).',
+      error: 'Missing required Sakinah Tech backup fields (schemaVersion, clients, assets).',
     };
   }
   return {

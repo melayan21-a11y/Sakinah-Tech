@@ -23,7 +23,7 @@ import {CloudSyncButtonCompact} from './CloudSyncCard';
 import {LayoutDemoBar} from './LayoutDemoBar';
 import {PWAInstallButton} from './PWAInstallButton';
 import {QRScannerModal} from './QRCodeModal';
-import {SakinahMark, SakinahWordmark} from './SakinahLogo';
+import {SakinahWordmark} from './SakinahLogo';
 
 export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   const {
@@ -186,14 +186,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
         {/* Sleek Frosted Top Bar (52px mobile, zero overlap at 390px) */}
         <header className="sticky top-0 z-20 h-[52px] lg:h-[56px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 border-b border-app-border/85 bg-app-bg/85 backdrop-blur-xl">
           <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
-            <div className="lg:hidden flex items-center gap-2 shrink-0">
-              <SakinahMark size={28} className="rounded-lg ring-1 ring-app-border" />
-              <span className="hidden sm:inline font-display text-sm font-bold tracking-tight whitespace-nowrap">
-                Sakinah Ops
-              </span>
-            </div>
-
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span className="font-kicker text-app-soft whitespace-nowrap">Site</span>
               <span aria-hidden="true" className="text-app-border">/</span>
             </div>
@@ -245,6 +238,26 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
 
         {/* Scrollable Workspace */}
         <main className="flex-1 w-full max-w-[1320px] mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-10">
+          {/* Mobile Brand Masthead (editorial open-canvas lockup, non-sticky) */}
+          <div className="lg:hidden flex items-end justify-between gap-4 pb-3.5 mb-4 border-b border-app-border/80">
+            <button
+              type="button"
+              onClick={() => handlePrimaryTab('dashboard')}
+              aria-label="Sakinah Tech — Return to Dashboard"
+              className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent rounded-lg"
+            >
+              <SakinahWordmark size="masthead" />
+            </button>
+            <div className="text-right shrink-0 pb-0.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-app-soft whitespace-nowrap">
+                Sakinah Systems
+              </p>
+              <p className="text-[11px] text-app-muted whitespace-nowrap mt-0.5">
+                Clarity through technology
+              </p>
+            </div>
+          </div>
+
           <LayoutDemoBar />
           {children}
         </main>

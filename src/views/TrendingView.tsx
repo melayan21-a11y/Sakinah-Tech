@@ -62,7 +62,7 @@ export const TrendingView: React.FC<{onBack?: () => void}> = ({onBack}) => {
     );
     openPdfPreview(
       blob,
-      `sakinah-ops-trending-${new Date().toISOString().slice(0, 10)}.pdf`,
+      `sakinah-tech-trending-${new Date().toISOString().slice(0, 10)}.pdf`,
       'Operations & Trending Summary Report'
     );
   };

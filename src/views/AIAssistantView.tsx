@@ -373,7 +373,7 @@ ${docs.join('\n\n') || 'None attached.'}`;
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="font-kicker text-app-accent-text">
-                      {m.role === 'user' ? 'Technician' : 'Sakinah Ops AI'}
+                      {m.role === 'user' ? 'Technician' : 'Sakinah Tech AI'}
                     </span>
                     {m.role === 'assistant' && (
                       <button

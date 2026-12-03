@@ -145,7 +145,7 @@ export function exportAssetsCsv(assets: Asset[]): void {
     a.warrantyExpiry,
     a.notes,
   ]);
-  downloadTextFile(`sakinah-ops-assets-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
+  downloadTextFile(`sakinah-tech-assets-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
 }
 
 export function exportIncidentsCsv(incidents: Incident[]): void {
@@ -177,7 +177,7 @@ export function exportIncidentsCsv(incidents: Incident[]): void {
     i.rootCauseConfidence,
     i.resolution,
   ]);
-  downloadTextFile(`sakinah-ops-incidents-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
+  downloadTextFile(`sakinah-tech-incidents-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
 }
 
 export function exportWorkOrdersCsv(workOrders: WorkOrder[]): void {
@@ -205,7 +205,7 @@ export function exportWorkOrdersCsv(workOrders: WorkOrder[]): void {
     w.finalResolution,
     w.completedAt,
   ]);
-  downloadTextFile(`sakinah-ops-work-orders-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
+  downloadTextFile(`sakinah-tech-work-orders-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
 }
 
 export function exportMaintenanceCsv(schedules: MaintenanceSchedule[]): void {
@@ -219,7 +219,7 @@ export function exportMaintenanceCsv(schedules: MaintenanceSchedule[]): void {
     m.status,
     m.technicianNotes,
   ]);
-  downloadTextFile(`sakinah-ops-maintenance-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
+  downloadTextFile(`sakinah-tech-maintenance-${new Date().toISOString().slice(0, 10)}.csv`, buildCsv(headers, rows), 'text/csv;charset=utf-8');
 }
 
 export function exportFullJsonBackup(payload: AppDatabasePayload): void {
@@ -228,7 +228,7 @@ export function exportFullJsonBackup(payload: AppDatabasePayload): void {
     exportedAt: new Date().toISOString(),
   };
   downloadTextFile(
-    `sakinah-ops-backup-${new Date().toISOString().slice(0, 10)}.json`,
+    `sakinah-tech-backup-${new Date().toISOString().slice(0, 10)}.json`,
     JSON.stringify(stamped, null, 2),
     'application/json;charset=utf-8'
   );

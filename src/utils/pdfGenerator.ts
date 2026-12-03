@@ -37,7 +37,7 @@ function drawPdfHeader(
   doc.setTextColor(236, 234, 226);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.text('SAKINAH OPS', 14, 12.5);
+  doc.text('SAKINAH TECH', 14, 12.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
@@ -533,7 +533,7 @@ export async function generateQrLabelSheetPdf(
     doc.setLineWidth(0.3);
     doc.roundedRect(x, y, colW, rowH, 2, 2, 'S');
 
-    const qrPayload = `sakinah-ops://asset/${asset.readableId}`;
+    const qrPayload = `sakinah-tech://asset/${asset.readableId}`;
     const dataUrl = await QRCode.toDataURL(qrPayload, {
       margin: 1,
       width: 240,

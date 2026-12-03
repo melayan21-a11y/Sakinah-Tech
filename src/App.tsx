@@ -51,7 +51,7 @@ const WorkspaceRouter: React.FC = () => {
       <div className="min-h-screen flex flex-col items-center justify-center bg-app-bg text-app-text gap-4">
         <SakinahMark size={64} className="rounded-2xl ring-1 ring-app-border" />
         <div className="text-center">
-          <p className="text-base font-bold tracking-tight">SAKINAH OPS</p>
+          <p className="text-base font-bold tracking-tight">SAKINAH TECH</p>
           <p className="text-xs text-app-soft mt-1">Loading local workspace…</p>
         </div>
       </div>

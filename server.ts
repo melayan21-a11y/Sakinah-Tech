@@ -15,7 +15,7 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
-const SYSTEM_INSTRUCTION = `You are the Sakinah Ops Technical Assistant for Sakinah Systems ("Clarity through technology. Monitor. Diagnose. Resolve. Document.").
+const SYSTEM_INSTRUCTION = `You are the Sakinah Tech Technical Assistant for Sakinah Systems ("Clarity through technology. Monitor. Diagnose. Resolve. Document.").
 You assist a field technology operations technician supporting NXGN Entertainment (Edgewater, NJ) and additional clients.
 
 CRITICAL SAFETY & INTEGRITY RULES:
@@ -400,7 +400,7 @@ Provide a structured field reference with:
           redirect: 'manual',
           signal: controller.signal,
           headers: {
-            'User-Agent': 'SakinahOps/1.0 (Technical Documentation Fetcher)',
+            'User-Agent': 'SakinahTech/1.0 (Technical Documentation Fetcher)',
             Accept: 'application/pdf, text/html, text/plain, text/markdown;q=0.9, */*;q=0.5',
           },
         });
@@ -543,7 +543,7 @@ Provide a structured field reference with:
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sakinah Ops server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Sakinah Tech server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

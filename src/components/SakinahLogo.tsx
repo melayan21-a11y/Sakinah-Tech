@@ -55,7 +55,7 @@ export const SakinahMark: React.FC<SakinahMarkProps> = ({size = 36, className = 
 interface SakinahWordmarkProps {
   showArabic?: boolean;
   showSubtext?: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'masthead' | 'lg';
 }
 
 export const SakinahWordmark: React.FC<SakinahWordmarkProps> = ({
@@ -63,9 +63,9 @@ export const SakinahWordmark: React.FC<SakinahWordmarkProps> = ({
   showSubtext = true,
   size = 'md',
 }) => {
-  const iconSize = size === 'lg' ? 54 : size === 'sm' ? 32 : 38;
+  const iconSize = size === 'lg' ? 54 : size === 'masthead' ? 44 : size === 'sm' ? 32 : 38;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 shrink-0">
       <SakinahMark
         size={iconSize}
         className="shrink-0 shadow-sm ring-1 ring-app-border rounded-[10px]"
@@ -76,21 +76,33 @@ export const SakinahWordmark: React.FC<SakinahWordmarkProps> = ({
             dir="rtl"
             lang="ar"
             className={`font-arabic font-semibold tracking-normal text-app-accent-text ${
-              size === 'lg' ? 'text-lg mb-1' : size === 'sm' ? 'text-[11px] mb-0.5' : 'text-xs mb-0.5'
+              size === 'lg'
+                ? 'text-lg mb-1'
+                : size === 'masthead'
+                  ? 'text-[14px] mb-0.5'
+                  : size === 'sm'
+                    ? 'text-[11px] mb-0.5'
+                    : 'text-xs mb-0.5'
             }`}
           >
             سَكِينَة
           </span>
         )}
         <span
-          className={`font-display font-bold tracking-[-0.025em] text-app-text ${
-            size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-sm' : 'text-[15px]'
+          className={`font-display font-bold tracking-[-0.025em] text-app-text whitespace-nowrap ${
+            size === 'lg'
+              ? 'text-xl'
+              : size === 'masthead'
+                ? 'text-[17px]'
+                : size === 'sm'
+                  ? 'text-sm'
+                  : 'text-[15px]'
           }`}
         >
-          SAKINAH <span className="font-medium text-app-soft tracking-normal">OPS</span>
+          SAKINAH <span className="font-medium text-app-soft tracking-normal">TECH</span>
         </span>
         {showSubtext && (
-          <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-app-soft mt-1">
+          <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-app-soft mt-1 whitespace-nowrap">
             Field Telemetry
           </span>
         )}
