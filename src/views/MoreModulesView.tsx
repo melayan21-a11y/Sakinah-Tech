@@ -9,12 +9,14 @@ import {
   Check,
   ChevronRight,
   Columns2,
+  Copy,
   DatabaseBackup,
   Download,
   ExternalLink,
   Eye,
   FileText,
   Loader2,
+  Mail,
   Moon,
   Palette,
   Plus,
@@ -31,6 +33,7 @@ import {PWAInstallButton} from '../components/PWAInstallButton';
 import {SakinahWordmark} from '../components/SakinahLogo';
 import {GroupedAssetOptions, StationAssetSelector} from '../components/StationAssetSelector';
 import {StatusLabel} from '../components/StatusText';
+import {buildClientPortalShareUrl} from '../db/portalSync';
 import {getAssetStationLabel} from '../utils/stationGrouping';
 import {useOps} from '../context/OpsContext';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
@@ -678,9 +681,43 @@ const ClientsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
   const [inviteNames, setInviteNames] = useState<Record<string, string>>({});
   const [inviteBusyClientId, setInviteBusyClientId] = useState<string | null>(null);
   const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
+  const [copiedPortalClientId, setCopiedPortalClientId] = useState<string | null>(null);
   const [portalFeedbackByClient, setPortalFeedbackByClient] = useState<
     Record<string, {type: 'ok' | 'err'; text: string}>
   >({});
+
+  const getPortalShareUrl = (clientId: string) =>
+    typeof window !== 'undefined'
+      ? buildClientPortalShareUrl(window.location.origin, window.location.pathname, clientId)
+      : `?portal=${encodeURIComponent(clientId)}`;
+
+  const handleCopyPortalLink = async (clientId: string) => {
+    const shareUrl = getPortalShareUrl(clientId);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedPortalClientId(clientId);
+      setTimeout(() => {
+        setCopiedPortalClientId((prev) => (prev === clientId ? null : prev));
+      }, 2500);
+    } catch {
+      setPortalFeedbackByClient((prev) => ({
+        ...prev,
+        [clientId]: {
+          type: 'ok',
+          text: `Portal link ready: ${shareUrl}`,
+        },
+      }));
+    }
+  };
+
+  const buildPortalMailtoHref = (businessName: string, clientId: string, recipient = '') => {
+    const shareUrl = getPortalShareUrl(clientId);
+    const subject = encodeURIComponent(`Your Sakinah Tech Support Portal — ${businessName}`);
+    const body = encodeURIComponent(
+      `Hi,\n\nUse the direct link below to sign in with your invited Google email and access your ${businessName} Support Portal (view/add/remove equipment and report issues):\n\n${shareUrl}\n`
+    );
+    return `mailto:${encodeURIComponent(recipient)}?subject=${subject}&body=${body}`;
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -762,7 +799,7 @@ const ClientsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
         ...prev,
         [clientId]: {
           type: 'ok',
-          text: `${created.contactEmail} can now sign in with Google to view this site and log issues.`,
+          text: `${created.contactEmail} invited. Send them the Client Portal link below so they land straight on the client sign-in page.`,
         },
       }));
     } catch (err) {
@@ -902,18 +939,51 @@ const ClientsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
                   (inv) => inv.active && inv.clientId === c.id
                 );
                 const feedback = portalFeedbackByClient[c.id];
+                const shareUrl = getPortalShareUrl(c.id);
+                const isCopied = copiedPortalClientId === c.id;
+                const primaryEmail = clientInvites[0]?.contactEmail || c.email || '';
                 return (
                   <div className="pt-3 border-t border-app-border space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-bold text-app-text">Client Portal Access (Google Sign-In)</p>
                         <p className="text-[11px] text-app-soft">
-                          Invited contacts can view site equipment, check issue resolutions, and submit new issues.
+                          Invited contacts can view, add, and remove site equipment, track updates, and report issues via the Client Portal link.
                         </p>
                       </div>
                       <span className="text-[11px] font-mono-tabular text-app-soft">
                         {clientInvites.length} authorized
                       </span>
+                    </div>
+
+                    <div className="rounded-xl border border-app-border bg-app-bg px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold text-app-soft">
+                          Direct Client Portal Link (opens client login directly)
+                        </p>
+                        <p className="text-xs font-mono-tabular text-app-info truncate">{shareUrl}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyPortalLink(c.id)}
+                          className="min-h-[34px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                        >
+                          {isCopied ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{isCopied ? 'Copied!' : 'Copy Portal Link'}</span>
+                        </button>
+                        <a
+                          href={buildPortalMailtoHref(c.businessName, c.id, primaryEmail)}
+                          className="min-h-[34px] px-3 rounded-lg border border-app-accent/40 bg-app-accent/10 text-app-accent-text hover:bg-app-accent/15 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>Email Link</span>
+                        </a>
+                      </div>
                     </div>
 
                     {feedback && (
@@ -987,15 +1057,24 @@ const ClientsModule: React.FC<{onBack: () => void}> = ({onBack}) => {
                                 {inv.contactName ? `${inv.contactName} (${inv.contactEmail})` : inv.contactEmail}
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              disabled={revokingInviteId === inv.id}
-                              onClick={() => handleRevokeInvite(c.id, inv.id)}
-                              className="min-h-[32px] px-2.5 rounded-lg border border-app-border text-app-soft hover:text-rose-500 hover:border-rose-500/40 inline-flex items-center gap-1 shrink-0 disabled:opacity-60"
-                            >
-                              <UserX className="w-3.5 h-3.5" />
-                              <span>{revokingInviteId === inv.id ? 'Revoking…' : 'Revoke'}</span>
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <a
+                                href={buildPortalMailtoHref(c.businessName, c.id, inv.contactEmail)}
+                                className="min-h-[32px] px-2.5 rounded-lg border border-app-border text-app-muted hover:border-app-accent hover:text-app-accent-text inline-flex items-center gap-1 shrink-0"
+                              >
+                                <Mail className="w-3.5 h-3.5" />
+                                <span>Send Link</span>
+                              </a>
+                              <button
+                                type="button"
+                                disabled={revokingInviteId === inv.id}
+                                onClick={() => handleRevokeInvite(c.id, inv.id)}
+                                className="min-h-[32px] px-2.5 rounded-lg border border-app-border text-app-soft hover:text-rose-500 hover:border-rose-500/40 inline-flex items-center gap-1 shrink-0 disabled:opacity-60"
+                              >
+                                <UserX className="w-3.5 h-3.5" />
+                                <span>{revokingInviteId === inv.id ? 'Revoking…' : 'Revoke'}</span>
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>

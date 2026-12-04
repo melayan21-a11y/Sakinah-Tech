@@ -6,7 +6,7 @@ import {SakinahMark} from './components/SakinahLogo';
 import {OpsProvider, useOps} from './context/OpsContext';
 import type {Incident} from './types/ops';
 import {AssetsView} from './views/AssetsView';
-import {ClientPortalView} from './views/ClientPortalView';
+import {ClientPortalAuthGate, ClientPortalView} from './views/ClientPortalView';
 import {DashboardView} from './views/DashboardView';
 import {IncidentsView} from './views/IncidentsView';
 import {MoreModulesView} from './views/MoreModulesView';
@@ -21,6 +21,9 @@ const WorkspaceRouter: React.FC = () => {
     setSelectedAssetId,
     setSelectedIncidentId,
     setSelectedWorkOrderId,
+    authReady,
+    portalAccessChecking,
+    isPortalLinkMode,
     isClientPortalUser,
     previewClientPortalId,
     launchAiAssistant,
@@ -46,13 +49,15 @@ const WorkspaceRouter: React.FC = () => {
     }
   }, [activeTab, assetCreateSeq, incidentCreateSeq, woCreateSeq]);
 
-  if (loading) {
+  if (loading || (isPortalLinkMode && (!authReady || portalAccessChecking))) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-app-bg text-app-text gap-4">
         <SakinahMark size={64} className="rounded-2xl ring-1 ring-app-border" />
         <div className="text-center">
           <p className="text-base font-bold tracking-tight">SAKINAH TECH</p>
-          <p className="text-xs text-app-soft mt-1">Loading local workspace…</p>
+          <p className="text-xs text-app-soft mt-1">
+            {isPortalLinkMode ? 'Loading client support portal…' : 'Loading local workspace…'}
+          </p>
         </div>
       </div>
     );
@@ -60,6 +65,10 @@ const WorkspaceRouter: React.FC = () => {
 
   if (isClientPortalUser || previewClientPortalId) {
     return <ClientPortalView />;
+  }
+
+  if (isPortalLinkMode) {
+    return <ClientPortalAuthGate />;
   }
 
   const triggerCreateAsset = () => {

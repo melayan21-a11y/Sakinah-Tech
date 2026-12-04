@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {AppSettings, Asset, Client, Incident, PortalTicket} from '../types/ops';
+import type {AppSettings, Asset, Client, Incident, PortalAssetAction, PortalTicket} from '../types/ops';
 import {
+  buildClientPortalShareUrl,
+  buildPortalAssetActionPayload,
   buildPortalAssetSummaries,
+  buildPortalAssetSummaryInput,
   buildPortalSitePayload,
   buildPortalTicketPayload,
+  convertPortalAssetActionToAsset,
   convertPortalTicketToIncident,
   isValidEmailAddress,
   normalizePortalEmail,
+  parsePortalClientParam,
 } from './portalTransforms';
 
 const sampleClient: Client = {
@@ -270,4 +275,90 @@ test('convertPortalTicketToIncident maps submitted client portal ticket into tec
   assert.equal(inc.reportedBy, 'Alex (Client Portal)');
   assert.equal(inc.status, 'New');
   assert.equal(inc.timeline.length, 1);
+});
+
+test('buildPortalAssetActionPayload validates and normalizes client equipment add/remove payloads', () => {
+  const summary = buildPortalAssetSummaryInput({
+    id: 'asset-client-9',
+    name: '  Bay 3 Headset ',
+    category: 'VR Headsets',
+    stationName: 'Bay 3',
+    location: 'South Wall',
+  });
+  assert.equal(summary.id, 'asset-client-9');
+  assert.equal(summary.readableId, 'CLIENT-NEW');
+  assert.equal(summary.name, 'Bay 3 Headset');
+  assert.equal(summary.status, 'Operational');
+
+  const actionPayload = buildPortalAssetActionPayload({
+    id: 'action-1',
+    ownerId: 'tech-uid-1',
+    clientId: 'client-nxgn',
+    authorizedEmails: ['Manager@NXGN.com', 'manager@nxgn.com'],
+    action: 'add',
+    assetSummary: summary,
+    actorName: 'Alex Manager',
+    actorEmail: 'Manager@NXGN.com',
+    actorUid: 'client-uid-1',
+  });
+
+  assert.equal(actionPayload.action, 'add');
+  assert.equal(actionPayload.assetId, 'asset-client-9');
+  assert.deepEqual(actionPayload.authorizedEmails, ['manager@nxgn.com']);
+  assert.equal(actionPayload.actorEmail, 'manager@nxgn.com');
+  assert.equal(actionPayload.processed, false);
+});
+
+test('convertPortalAssetActionToAsset converts a client-added item into a full workspace Asset', () => {
+  const action: PortalAssetAction = {
+    id: 'action-2',
+    ownerId: 'tech-uid-1',
+    clientId: 'client-nxgn',
+    authorizedEmails: ['manager@nxgn.com'],
+    action: 'add',
+    assetId: 'asset-client-10',
+    assetSummary: {
+      id: 'asset-client-10',
+      readableId: 'CLIENT-NEW',
+      name: 'Bay 4 Wheel Base',
+      category: 'Racing Wheels',
+      location: 'Sim Zone',
+      stationName: 'Bay 4',
+      status: 'Operational',
+    },
+    actorName: 'Alex Manager',
+    actorEmail: 'manager@nxgn.com',
+    actorUid: 'client-uid-1',
+    processed: false,
+    createdAt: '2026-12-04T12:00:00Z',
+    updatedAt: '2026-12-04T12:00:00Z',
+  };
+
+  const created = convertPortalAssetActionToAsset(action, {
+    readableId: 'ASSET-0012',
+    stationId: 'stn-bay4',
+    stationName: 'Bay 4',
+  });
+
+  assert.equal(created.id, 'asset-client-10');
+  assert.equal(created.readableId, 'ASSET-0012');
+  assert.equal(created.stationId, 'stn-bay4');
+  assert.equal(created.stationName, 'Bay 4');
+  assert.equal(created.category, 'Racing Wheels');
+  assert.equal(created.archived, false);
+  assert.match(created.notes, /Alex Manager/);
+});
+
+test('buildClientPortalShareUrl and parsePortalClientParam round-trip portal link parameters cleanly', () => {
+  const url = buildClientPortalShareUrl('https://sakinah.example.com/', '/', 'client-nxgn');
+  assert.equal(url, 'https://sakinah.example.com/?portal=client-nxgn');
+
+  const parsedSpecific = parsePortalClientParam('?portal=client-nxgn');
+  assert.deepEqual(parsedSpecific, {isPortalMode: true, preferredClientId: 'client-nxgn'});
+
+  const parsedGeneric = parsePortalClientParam('?portal=1');
+  assert.deepEqual(parsedGeneric, {isPortalMode: true, preferredClientId: ''});
+
+  const parsedNone = parsePortalClientParam('');
+  assert.deepEqual(parsedNone, {isPortalMode: false, preferredClientId: ''});
 });

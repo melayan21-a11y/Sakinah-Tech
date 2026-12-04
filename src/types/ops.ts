@@ -644,3 +644,22 @@ export interface PortalTicket {
   createdAt: string;
   updatedAt: string;
 }
+
+export type PortalAssetActionType = 'add' | 'remove';
+
+export interface PortalAssetAction {
+  id: string;
+  ownerId: string;
+  clientId: string;
+  authorizedEmails: string[];
+  action: PortalAssetActionType;
+  assetId: string;
+  assetSummary: PortalAssetSummary;
+  actorName: string;
+  actorEmail: string;
+  actorUid: string;
+  processed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+

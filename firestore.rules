@@ -489,6 +489,47 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPortalAssetSummary(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'readableId', 'name', 'category', 'location', 'stationName', 'status']) &&
+        item.keys().hasOnly(['id', 'readableId', 'name', 'category', 'location', 'stationName', 'status']) &&
+        isValidId(item.id) &&
+        isNonEmptyStr(item.readableId, 32) &&
+        isNonEmptyStr(item.name, 240) &&
+        isNonEmptyStr(item.category, 80) &&
+        isStr(item.location, 240) &&
+        isStr(item.stationName, 200) &&
+        item.status in ['Operational', 'Degraded', 'Offline', 'Under Maintenance', 'Retired', 'Unknown'];
+    }
+
+    function isValidPortalAssetAction(data, actionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'clientId', 'authorizedEmails', 'action', 'assetId',
+          'assetSummary', 'actorName', 'actorEmail', 'actorUid', 'processed',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'clientId', 'authorizedEmails', 'action', 'assetId',
+          'assetSummary', 'actorName', 'actorEmail', 'actorUid', 'processed',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == actionId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.clientId) &&
+        isBoundedStrList(data.authorizedEmails, 20) &&
+        data.action in ['add', 'remove'] &&
+        isValidId(data.assetId) &&
+        isValidPortalAssetSummary(data.assetSummary) &&
+        data.assetSummary.id == data.assetId &&
+        isStr(data.actorName, 200) &&
+        isStr(data.actorEmail, 320) &&
+        isStr(data.actorUid, 128) &&
+        data.processed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidPortalTicket(data, ticketId) {
       return data.keys().hasAll([
           'id', 'ownerId', 'clientId', 'authorizedEmails', 'readableId',
@@ -803,6 +844,7 @@ service cloud.firestore {
     // Client Portal invitations (managed by owner; queried only by owner or verified invitee email)
     match /portalInvites/{inviteId} {
       allow get: if isVerified() && isValidId(inviteId) && (
+        resource == null ||
         existing().ownerId == request.auth.uid ||
         (hasVerifiedEmail() && existing().contactEmail == verifiedEmail())
       );
@@ -833,6 +875,7 @@ service cloud.firestore {
     // Sanitized client portal site directory & safe equipment list
     match /portalSites/{clientId} {
       allow get: if isVerified() && isValidId(clientId) && (
+        resource == null ||
         existing().ownerId == request.auth.uid ||
         (hasVerifiedEmail() && (verifiedEmail() in existing().authorizedEmails))
       );
@@ -845,23 +888,34 @@ service cloud.firestore {
         parentClientExists(request.auth.uid, incoming().clientId);
       allow update: if isVerified() && isValidId(clientId) &&
         isValidPortalSite(incoming(), clientId) &&
-        existing().ownerId == request.auth.uid &&
         incoming().id == existing().id &&
         incoming().ownerId == existing().ownerId &&
         incoming().clientId == existing().clientId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'businessName', 'businessCategory', 'city', 'state',
-          'technicianBusinessName', 'technicianContactEmail', 'technicianContactPhone',
-          'authorizedEmails', 'assets', 'updatedAt'
-        ]);
+        (
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'businessName', 'businessCategory', 'city', 'state',
+              'technicianBusinessName', 'technicianContactEmail', 'technicianContactPhone',
+              'authorizedEmails', 'assets', 'updatedAt'
+            ])
+          ) ||
+          (
+            hasVerifiedEmail() &&
+            (verifiedEmail() in existing().authorizedEmails) &&
+            incoming().authorizedEmails == existing().authorizedEmails &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['assets', 'updatedAt'])
+          )
+        );
       allow delete: if isVerified() && isValidId(clientId) && existing().ownerId == request.auth.uid;
     }
 
     // Client-facing issue tickets (created by verified invited client OR synced by owner)
     match /portalTickets/{ticketId} {
       allow get: if isVerified() && isValidId(ticketId) && (
+        resource == null ||
         existing().ownerId == request.auth.uid ||
         (hasVerifiedEmail() && (verifiedEmail() in existing().authorizedEmails))
       );
@@ -915,6 +969,49 @@ service cloud.firestore {
           ])
         );
       allow delete: if isVerified() && isValidId(ticketId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Client-initiated equipment additions and removals queued for technician workspace sync
+    match /portalAssetActions/{actionId} {
+      allow get: if isVerified() && isValidId(actionId) && (
+        resource == null ||
+        existing().ownerId == request.auth.uid ||
+        (hasVerifiedEmail() && (verifiedEmail() in existing().authorizedEmails))
+      );
+      allow list: if isVerified() && (
+        existing().ownerId == request.auth.uid ||
+        (hasVerifiedEmail() && (verifiedEmail() in existing().authorizedEmails))
+      );
+      allow create: if isVerified() && isValidId(actionId) &&
+        isValidPortalAssetAction(incoming(), actionId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().processed == false &&
+        (
+          (
+            incoming().ownerId == request.auth.uid &&
+            parentClientExists(request.auth.uid, incoming().clientId)
+          ) ||
+          (
+            hasVerifiedEmail() &&
+            incoming().actorUid == request.auth.uid &&
+            incoming().actorEmail == verifiedEmail() &&
+            exists(/databases/$(database)/documents/portalSites/$(incoming().clientId)) &&
+            get(/databases/$(database)/documents/portalSites/$(incoming().clientId)).data.ownerId == incoming().ownerId &&
+            (verifiedEmail() in get(/databases/$(database)/documents/portalSites/$(incoming().clientId)).data.authorizedEmails) &&
+            incoming().authorizedEmails == get(/databases/$(database)/documents/portalSites/$(incoming().clientId)).data.authorizedEmails
+          )
+        );
+      allow update: if isVerified() && isValidId(actionId) &&
+        isValidPortalAssetAction(incoming(), actionId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['processed', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(actionId) && existing().ownerId == request.auth.uid;
     }
   }
 }

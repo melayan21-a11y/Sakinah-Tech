@@ -11,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -22,6 +23,8 @@ import type {
   Client,
   Incident,
   IncidentSeverity,
+  PortalAssetAction,
+  PortalAssetSummary,
   PortalInvite,
   PortalSite,
   PortalTicket,
@@ -30,25 +33,35 @@ import type {
 import {createUuid} from '../utils/idGenerator';
 import {sanitizeFirestoreId} from './firestoreSanitizer';
 import {
+  buildClientPortalShareUrl,
+  buildPortalAssetActionPayload,
   buildPortalAssetSummaries,
+  buildPortalAssetSummaryInput,
   buildPortalSitePayload,
   buildPortalTicketPayload,
   clampNonEmpty,
   clampStr,
+  convertPortalAssetActionToAsset,
   convertPortalTicketToIncident,
   enforcePortalTicketByteCap,
   isValidEmailAddress,
   normalizePortalEmail,
+  parsePortalClientParam,
   sanitizePortalAttachments,
 } from './portalTransforms';
 
 export {
+  buildClientPortalShareUrl,
+  buildPortalAssetActionPayload,
   buildPortalAssetSummaries,
+  buildPortalAssetSummaryInput,
   buildPortalSitePayload,
   buildPortalTicketPayload,
+  convertPortalAssetActionToAsset,
   convertPortalTicketToIncident,
   isValidEmailAddress,
   normalizePortalEmail,
+  parsePortalClientParam,
 };
 
 function timestampToIso(value: unknown, fallback: string): string {
@@ -316,6 +329,20 @@ export async function createPortalInviteRecord(params: {
   const clientName = clampNonEmpty(params.client.businessName, 200, 'Client Site');
   const clientReadableId = clampNonEmpty(params.client.readableId, 32, 'CLIENT-0001');
 
+  const nextEmails = [
+    ...params.existingInvitesForClient.map((i) => i.contactEmail),
+    normalizedEmail,
+  ];
+
+  // Ensure the portal site directory exists before creating the invite record
+  await syncClientPortalSite({
+    ownerUid: safeUid,
+    client: params.client,
+    assets: params.assets,
+    settings: params.settings,
+    authorizedEmails: nextEmails,
+  });
+
   const now = new Date().toISOString();
   try {
     await setDoc(doc(firestoreDb, 'portalInvites', inviteId), {
@@ -334,18 +361,19 @@ export async function createPortalInviteRecord(params: {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 
-  const nextEmails = [
-    ...params.existingInvitesForClient.map((i) => i.contactEmail),
-    normalizedEmail,
-  ];
-  await syncFullPortalForClient({
-    ownerUid: safeUid,
-    client: params.client,
-    assets: params.assets,
-    incidents: params.incidents,
-    settings: params.settings,
-    authorizedEmails: nextEmails,
-  });
+  const clientIncidents = params.incidents.filter(
+    (inc) => inc.clientId === params.client.id && !inc.archived
+  );
+  await Promise.all(
+    clientIncidents.map((inc) =>
+      syncPortalTicketFromIncident({
+        ownerUid: safeUid,
+        incident: inc,
+        assets: params.assets,
+        authorizedEmails: nextEmails,
+      })
+    )
+  );
 
   return {
     id: inviteId,
@@ -410,9 +438,11 @@ export async function deletePortalTicketIfExists(ticketId: string): Promise<void
 export async function deletePortalMirrorForClient(
   clientId: string,
   invitesForClient: PortalInvite[],
-  ticketIds: string[]
+  ticketIds: string[],
+  ownerUid?: string
 ): Promise<void> {
   const safeClientId = sanitizeFirestoreId(clientId, '');
+  const safeOwnerUid = ownerUid ? sanitizeFirestoreId(ownerUid, '') : '';
   for (const inv of invitesForClient) {
     const invPath = `portalInvites/${inv.id}`;
     try {
@@ -423,6 +453,23 @@ export async function deletePortalMirrorForClient(
   }
   for (const tid of ticketIds) {
     await deletePortalTicketIfExists(tid);
+  }
+  if (safeClientId && safeOwnerUid) {
+    try {
+      const q = query(
+        collection(firestoreDb, 'portalAssetActions'),
+        where('ownerId', '==', safeOwnerUid)
+      );
+      const snap = await getDocs(q);
+      for (const actionDoc of snap.docs) {
+        const data = actionDoc.data();
+        if (data?.clientId === safeClientId) {
+          await deleteDoc(doc(firestoreDb, 'portalAssetActions', actionDoc.id));
+        }
+      }
+    } catch {
+      // Non-fatal cleanup if offline or actions empty
+    }
   }
   if (safeClientId) {
     const sitePath = `portalSites/${safeClientId}`;
@@ -613,4 +660,197 @@ export async function submitClientPortalTicket(params: {
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export async function submitClientPortalAssetAdd(params: {
+  user: User;
+  invite: PortalInvite;
+  portalSite: PortalSite;
+  name: string;
+  category: string;
+  stationName: string;
+  location: string;
+}): Promise<PortalAssetSummary> {
+  const userEmail = normalizePortalEmail(params.user.email || '');
+  if (!isValidEmailAddress(userEmail)) {
+    throw new Error('A verified email address is required to add equipment.');
+  }
+  if (params.portalSite.assets.length >= 200) {
+    throw new Error('Equipment limit reached for this portal site (200 items).');
+  }
+
+  const cleanName = params.name.trim();
+  if (!cleanName) {
+    throw new Error('Please enter an equipment name.');
+  }
+
+  const safeClientId = sanitizeFirestoreId(params.portalSite.clientId, '');
+  if (!safeClientId) {
+    throw new Error('Invalid location selected.');
+  }
+
+  const actorName = clampStr(
+    params.invite.contactName || params.user.displayName || userEmail,
+    200,
+    'Client Contact'
+  );
+  const summary = buildPortalAssetSummaryInput({
+    id: createUuid(),
+    readableId: 'CLIENT-NEW',
+    name: cleanName,
+    category: params.category || 'Other Equipment',
+    stationName: params.stationName,
+    location: params.location,
+    status: 'Operational',
+  });
+  const nextAssets = [...params.portalSite.assets, summary].slice(0, 200);
+  const actionPayload = buildPortalAssetActionPayload({
+    ownerId: params.portalSite.ownerId,
+    clientId: safeClientId,
+    authorizedEmails: params.portalSite.authorizedEmails,
+    action: 'add',
+    assetSummary: summary,
+    actorName,
+    actorEmail: userEmail,
+    actorUid: params.user.uid,
+  });
+
+  const path = `portalSites/${safeClientId}`;
+  try {
+    const batch = writeBatch(firestoreDb);
+    batch.update(doc(firestoreDb, 'portalSites', safeClientId), {
+      assets: nextAssets,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(firestoreDb, 'portalAssetActions', actionPayload.id), {
+      ...actionPayload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+
+  return summary;
+}
+
+export async function submitClientPortalAssetRemove(params: {
+  user: User;
+  invite: PortalInvite;
+  portalSite: PortalSite;
+  asset: PortalAssetSummary;
+}): Promise<void> {
+  const userEmail = normalizePortalEmail(params.user.email || '');
+  if (!isValidEmailAddress(userEmail)) {
+    throw new Error('A verified email address is required to remove equipment.');
+  }
+  const safeClientId = sanitizeFirestoreId(params.portalSite.clientId, '');
+  if (!safeClientId) {
+    throw new Error('Invalid location selected.');
+  }
+
+  const actorName = clampStr(
+    params.invite.contactName || params.user.displayName || userEmail,
+    200,
+    'Client Contact'
+  );
+  const summary = buildPortalAssetSummaryInput(params.asset);
+  const nextAssets = params.portalSite.assets.filter((a) => a.id !== params.asset.id);
+  const actionPayload = buildPortalAssetActionPayload({
+    ownerId: params.portalSite.ownerId,
+    clientId: safeClientId,
+    authorizedEmails: params.portalSite.authorizedEmails,
+    action: 'remove',
+    assetSummary: summary,
+    actorName,
+    actorEmail: userEmail,
+    actorUid: params.user.uid,
+  });
+
+  const path = `portalSites/${safeClientId}`;
+  try {
+    const batch = writeBatch(firestoreDb);
+    batch.update(doc(firestoreDb, 'portalSites', safeClientId), {
+      assets: nextAssets,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(firestoreDb, 'portalAssetActions', actionPayload.id), {
+      ...actionPayload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchTechnicianPortalAssetActions(
+  ownerUid: string
+): Promise<PortalAssetAction[]> {
+  const safeUid = sanitizeFirestoreId(ownerUid, '');
+  if (!safeUid) return [];
+  const path = 'portalAssetActions';
+  const q = query(collection(firestoreDb, 'portalAssetActions'), where('ownerId', '==', safeUid));
+  try {
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) =>
+        fromFirestorePortalDoc<PortalAssetAction & Record<string, unknown>>(
+          d.data({serverTimestamps: 'estimate'})
+        )
+      )
+      .filter((a) => !a.processed)
+      .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export function subscribeTechnicianPortalAssetActions(
+  ownerUid: string,
+  onActions: (actions: PortalAssetAction[]) => void,
+  onError: (err: unknown) => void
+): Unsubscribe {
+  const safeUid = sanitizeFirestoreId(ownerUid, '');
+  if (!safeUid) return () => {};
+  const path = 'portalAssetActions';
+  const q = query(collection(firestoreDb, 'portalAssetActions'), where('ownerId', '==', safeUid));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      if (snapshot.metadata.hasPendingWrites) return;
+      const pending = snapshot.docs
+        .map((d) =>
+          fromFirestorePortalDoc<PortalAssetAction & Record<string, unknown>>(
+            d.data({serverTimestamps: 'estimate'})
+          )
+        )
+        .filter((a) => !a.processed)
+        .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+      onActions(pending);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (structuredErr) {
+        onError(structuredErr);
+      }
+    }
+  );
+}
+
+export async function markPortalAssetActionProcessed(actionId: string): Promise<void> {
+  const safeId = sanitizeFirestoreId(actionId, '');
+  if (!safeId) return;
+  const path = `portalAssetActions/${safeId}`;
+  try {
+    await updateDoc(doc(firestoreDb, 'portalAssetActions', safeId), {
+      processed: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }

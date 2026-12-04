@@ -23,17 +23,24 @@ import {
   type SyncCollectionName,
 } from '../db/firestoreSync';
 import {
+  convertPortalAssetActionToAsset,
   createPortalInviteRecord,
   convertPortalTicketToIncident,
   deletePortalMirrorForClient,
   deletePortalTicketIfExists,
   fetchMyPortalInvites,
+  fetchTechnicianPortalAssetActions,
   fetchTechnicianPortalInvites,
+  markPortalAssetActionProcessed,
   normalizePortalEmail,
+  parsePortalClientParam,
   revokePortalInviteRecord,
   subscribeClientPortalSite,
   subscribeClientPortalTickets,
+  subscribeTechnicianPortalAssetActions,
   subscribeTechnicianPortalTickets,
+  submitClientPortalAssetAdd,
+  submitClientPortalAssetRemove,
   submitClientPortalTicket,
   syncClientPortalSite,
   syncFullPortalForClient,
@@ -45,6 +52,7 @@ import type {
   AppDatabasePayload,
   AppSettings,
   Asset,
+  AssetCategory,
   AssetModel,
   AssetStatus,
   AttachmentRef,
@@ -55,6 +63,7 @@ import type {
   IncidentStatus,
   MaintenanceSchedule,
   MoreSubView,
+  PortalAssetAction,
   PortalInvite,
   PortalSite,
   PortalTicket,
@@ -127,6 +136,10 @@ interface OpsContextValue {
   syncNow: () => Promise<void>;
 
   // Client Portal
+  isPortalLinkMode: boolean;
+  portalLinkClientId: string;
+  portalAccessChecking: boolean;
+  exitPortalLinkMode: () => void;
   isClientPortalUser: boolean;
   portalInvites: PortalInvite[];
   portalSitesByClient: Record<string, PortalSite>;
@@ -150,6 +163,17 @@ interface OpsContextValue {
     description: string;
     customerImpact: string;
     attachments: AttachmentRef[];
+  }) => Promise<void>;
+  addClientPortalAsset: (input: {
+    clientId: string;
+    name: string;
+    category: AssetCategory;
+    stationName: string;
+    location: string;
+  }) => Promise<void>;
+  removeClientPortalAsset: (input: {
+    clientId: string;
+    assetId: string;
   }) => Promise<void>;
 
   // Navigation helpers
@@ -427,6 +451,33 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   // Client Portal State
+  const initialPortalParam =
+    typeof window !== 'undefined'
+      ? parsePortalClientParam(window.location.search)
+      : {isPortalMode: false, preferredClientId: ''};
+  const [isPortalLinkMode, setIsPortalLinkMode] = useState(initialPortalParam.isPortalMode);
+  const [portalLinkClientId, setPortalLinkClientId] = useState(
+    initialPortalParam.preferredClientId
+  );
+  const portalLinkClientIdRef = useRef(portalLinkClientId);
+  portalLinkClientIdRef.current = portalLinkClientId;
+  const [portalAccessChecking, setPortalAccessChecking] = useState(false);
+
+  const exitPortalLinkMode = useCallback(() => {
+    setIsPortalLinkMode(false);
+    setPortalLinkClientId('');
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('portal');
+        const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      } catch {
+        // Ignore URL rewrite errors
+      }
+    }
+  }, []);
+
   const [isClientPortalUser, setIsClientPortalUser] = useState(false);
   const isClientPortalUserRef = useRef(false);
   isClientPortalUserRef.current = isClientPortalUser;
@@ -443,6 +494,7 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [activePortalClientId, setActivePortalClientId] = useState('');
   const [previewClientPortalId, setPreviewClientPortalId] = useState<string | null>(null);
   const deletedIncidentIdsRef = useRef<Set<string>>(new Set());
+  const processedAssetActionIdsRef = useRef<Set<string>>(new Set());
 
   // Promise resolving once local IndexedDB is loaded
   const localLoadPromiseRef = useRef<Promise<AppDatabasePayload> | null>(null);
@@ -735,6 +787,211 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [handleCloudError]
   );
 
+  const processClientPortalAssetActions = useCallback(
+    async (user: User, actions: PortalAssetAction[], resyncPortalSites = true) => {
+      if (isClientPortalUserRef.current || !user.emailVerified || actions.length === 0) return;
+
+      const unprocessed = actions.filter(
+        (act) => !act.processed && !processedAssetActionIdsRef.current.has(act.id)
+      );
+      if (unprocessed.length === 0) return;
+
+      for (const act of unprocessed) {
+        processedAssetActionIdsRef.current.add(act.id);
+      }
+
+      const currentDb = dbRef.current;
+      let nextStations = [...(currentDb.stations || [])];
+      let nextAssets = [...currentDb.assets];
+      const newStationsToPush: Station[] = [];
+      const changedAssetsToPush: Asset[] = [];
+      const affectedClientIds = new Set<string>();
+      const actionIdsToMark: string[] = [];
+      const now = new Date().toISOString();
+
+      for (const act of unprocessed) {
+        actionIdsToMark.push(act.id);
+        const clientExists = currentDb.clients.some((c) => c.id === act.clientId);
+        if (!clientExists) continue;
+
+        if (act.action === 'add') {
+          if (nextAssets.some((a) => a.id === act.assetId)) {
+            affectedClientIds.add(act.clientId);
+            continue;
+          }
+
+          let resolvedStationId = '';
+          let resolvedStationName = (act.assetSummary.stationName || '').trim();
+          if (resolvedStationName) {
+            const key = normalizeStationKey(act.clientId, resolvedStationName);
+            const matchedStation = nextStations.find(
+              (s) => !s.archived && normalizeStationKey(s.clientId, s.name) === key
+            );
+            if (matchedStation) {
+              resolvedStationId = matchedStation.id;
+              resolvedStationName = matchedStation.name;
+            } else {
+              const detId = deterministicStationId(act.clientId, resolvedStationName);
+              const idUsed = nextStations.some((s) => s.id === detId);
+              const createdStation: Station = {
+                id: idUsed ? createUuid() : detId,
+                readableId: generateNextReadableId(
+                  'STN',
+                  nextStations.map((s) => s.readableId)
+                ),
+                clientId: act.clientId,
+                name: resolvedStationName,
+                zone: (act.assetSummary.location || '').trim(),
+                stationType: '',
+                powerNetworkNotes: '',
+                notes: '',
+                archived: false,
+                createdAt: now,
+                updatedAt: now,
+              };
+              resolvedStationId = createdStation.id;
+              nextStations = [...nextStations, createdStation];
+              newStationsToPush.push(createdStation);
+              await putRecord('stations', createdStation);
+            }
+          }
+
+          const readableId = generateNextReadableId(
+            'ASSET',
+            nextAssets.map((a) => a.readableId)
+          );
+          const importedAsset = convertPortalAssetActionToAsset(act, {
+            readableId,
+            stationId: resolvedStationId,
+            stationName: resolvedStationName,
+          });
+          nextAssets = [importedAsset, ...nextAssets];
+          changedAssetsToPush.push(importedAsset);
+          await putRecord('assets', importedAsset);
+          affectedClientIds.add(act.clientId);
+        } else if (act.action === 'remove') {
+          const idx = nextAssets.findIndex((a) => a.id === act.assetId);
+          if (idx >= 0 && !nextAssets[idx].archived) {
+            const target = nextAssets[idx];
+            const actorLabel = act.actorName || act.actorEmail || 'Client Portal';
+            const removalNote = `Removed via Client Portal by ${actorLabel}.`;
+            const archivedAsset: Asset = {
+              ...target,
+              archived: true,
+              status: 'Retired',
+              notes: target.notes ? `${target.notes}\n${removalNote}` : removalNote,
+              updatedAt: now,
+            };
+            nextAssets = nextAssets.map((a) => (a.id === archivedAsset.id ? archivedAsset : a));
+            changedAssetsToPush.push(archivedAsset);
+            await putRecord('assets', archivedAsset);
+            affectedClientIds.add(act.clientId);
+          }
+        }
+      }
+
+      let latestDb = currentDb;
+      if (newStationsToPush.length > 0 || changedAssetsToPush.length > 0) {
+        const addedIds = new Set(changedAssetsToPush.map((a) => a.id));
+        const changedMap = new Map(changedAssetsToPush.map((a) => [a.id, a]));
+        const updatedExistingNow = currentDb.assets.map((a) => changedMap.get(a.id) ?? a);
+        const newlyAddedNow = changedAssetsToPush.filter(
+          (ca) => !currentDb.assets.some((pa) => pa.id === ca.id)
+        );
+        const existingStationIds = new Set((currentDb.stations || []).map((s) => s.id));
+        latestDb = {
+          ...currentDb,
+          stations: [
+            ...(currentDb.stations || []),
+            ...newStationsToPush.filter((st) => !existingStationIds.has(st.id)),
+          ],
+          assets: [
+            ...newlyAddedNow,
+            ...updatedExistingNow.filter((a) => !addedIds.has(a.id) || changedMap.has(a.id)),
+          ],
+        };
+        dbRef.current = latestDb;
+
+        setDb((prev) => {
+          const updatedExisting = prev.assets.map((a) => changedMap.get(a.id) ?? a);
+          const newlyAdded = changedAssetsToPush.filter(
+            (ca) => !prev.assets.some((pa) => pa.id === ca.id)
+          );
+          const prevStationIds = new Set((prev.stations || []).map((s) => s.id));
+          const mergedStations = [
+            ...(prev.stations || []),
+            ...newStationsToPush.filter((st) => !prevStationIds.has(st.id)),
+          ];
+          const next = {
+            ...prev,
+            stations: mergedStations,
+            assets: [
+              ...newlyAdded,
+              ...updatedExisting.filter((a) => !addedIds.has(a.id) || changedMap.has(a.id)),
+            ],
+          };
+          dbRef.current = next;
+          return next;
+        });
+
+        const validClientIds = new Set(latestDb.clients.map((c) => c.id));
+        for (const st of newStationsToPush) {
+          const fallbackClientRecord = latestDb.clients.find((c) => c.id === st.clientId);
+          syncQueueRef.current = syncQueueRef.current
+            .catch(() => {})
+            .then(() =>
+              upsertCloudRecord(user.uid, 'stations', st, remoteTrackerRef.current, {
+                validClientIds,
+                fallbackClientRecord,
+              })
+            )
+            .catch(handleCloudError);
+        }
+        for (const assetRec of changedAssetsToPush) {
+          const fallbackClientRecord = latestDb.clients.find((c) => c.id === assetRec.clientId);
+          syncQueueRef.current = syncQueueRef.current
+            .catch(() => {})
+            .then(() =>
+              upsertCloudRecord(user.uid, 'assets', assetRec, remoteTrackerRef.current, {
+                validClientIds,
+                fallbackClientRecord,
+              })
+            )
+            .catch(handleCloudError);
+        }
+      }
+
+      for (const actionId of actionIdsToMark) {
+        void markPortalAssetActionProcessed(actionId).catch(() => {});
+      }
+
+      if (resyncPortalSites && affectedClientIds.size > 0) {
+        for (const cid of affectedClientIds) {
+          const invitesForClient = portalInvitesRef.current.filter(
+            (i) => i.active && i.clientId === cid
+          );
+          const clientRec = latestDb.clients.find((c) => c.id === cid);
+          if (clientRec && invitesForClient.length > 0) {
+            const emails = invitesForClient.map((i) => i.contactEmail);
+            syncQueueRef.current = syncQueueRef.current
+              .catch(() => {})
+              .then(() =>
+                syncClientPortalSite({
+                  ownerUid: user.uid,
+                  client: clientRec,
+                  assets: latestDb.assets,
+                  settings: latestDb.settings,
+                  authorizedEmails: emails,
+                })
+              )
+              .catch(handleCloudError);
+          }
+        }
+      }
+    },
+    [handleCloudError]
+  );
+
   useEffect(() => {
     let active = true;
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
@@ -751,7 +1008,9 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
       if (!user) {
         remoteTrackerRef.current = createEmptyRemoteTracker();
+        processedAssetActionIdsRef.current.clear();
         setAuthUser(null);
+        setPortalAccessChecking(false);
         setIsClientPortalUser(false);
         setPortalInvites([]);
         setPortalSitesByClient({});
@@ -769,6 +1028,7 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         displayName: user.displayName || user.email || 'Authenticated User',
         photoURL: user.photoURL || '',
       });
+      setPortalAccessChecking(true);
 
       if (localLoadPromiseRef.current) {
         await localLoadPromiseRef.current;
@@ -787,15 +1047,19 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         }
       }
       if (!active) return;
+      setPortalAccessChecking(false);
 
       if (externalInvites.length > 0) {
+        const preferredPortalId = portalLinkClientIdRef.current;
         setIsClientPortalUser(true);
         setPreviewClientPortalId(null);
         setPortalInvites(externalInvites);
         setActivePortalClientId((prev) =>
-          prev && externalInvites.some((i) => i.clientId === prev)
-            ? prev
-            : externalInvites[0].clientId
+          preferredPortalId && externalInvites.some((i) => i.clientId === preferredPortalId)
+            ? preferredPortalId
+            : prev && externalInvites.some((i) => i.clientId === prev)
+              ? prev
+              : externalInvites[0].clientId
         );
         setSyncState('syncing');
         setSyncError(null);
@@ -854,12 +1118,22 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         onError: handleCloudError,
       });
 
-      // Load technician's Client Portal invitations & subscribe to incoming client-submitted tickets
+      // Load technician's Client Portal invitations & process pending client asset actions BEFORE syncing portalSites
       try {
         const ownedInvites = await fetchTechnicianPortalInvites(user.uid);
         if (!active) return;
         setPortalInvites(ownedInvites);
         portalInvitesRef.current = ownedInvites;
+
+        try {
+          const pendingAssetActions = await fetchTechnicianPortalAssetActions(user.uid);
+          if (!active) return;
+          if (pendingAssetActions.length > 0) {
+            await processClientPortalAssetActions(user, pendingAssetActions, false);
+          }
+        } catch {
+          // Non-fatal if offline or no pending actions
+        }
 
         // Refresh portal site mirrors for clients that have active invites
         const invitedClientIds = Array.from(
@@ -889,7 +1163,14 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         (tickets) => importPortalTicketsIntoTechnicianWorkspace(user, tickets),
         handleCloudError
       );
-      portalUnsubsRef.current = [techPortalUnsub];
+      const techAssetActionsUnsub = subscribeTechnicianPortalAssetActions(
+        user.uid,
+        (actions) => {
+          void processClientPortalAssetActions(user, actions, true);
+        },
+        handleCloudError
+      );
+      portalUnsubsRef.current = [techPortalUnsub, techAssetActionsUnsub];
     });
 
     return () => {
@@ -906,6 +1187,7 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     clearPortalListeners,
     handleCloudError,
     importPortalTicketsIntoTechnicianWorkspace,
+    processClientPortalAssetActions,
     runInitialAndManualSync,
   ]);
 
@@ -1047,6 +1329,7 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     clearPortalListeners();
     await signOut(auth);
     remoteTrackerRef.current = createEmptyRemoteTracker();
+    processedAssetActionIdsRef.current.clear();
     setAuthUser(null);
     setIsClientPortalUser(false);
     setPortalInvites([]);
@@ -1238,7 +1521,12 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       syncQueueRef.current = syncQueueRef.current
         .catch(() => {})
         .then(async () => {
-          await deletePortalMirrorForClient(clientId, invitesForDeleted, deletedTicketIds);
+          await deletePortalMirrorForClient(
+            clientId,
+            invitesForDeleted,
+            deletedTicketIds,
+            user.uid
+          );
           await deleteCloudRecord(user.uid, 'clients', clientId, remoteTrackerRef.current);
           if (targetClientId) {
             const targetInvites = remainingInvites.filter(
@@ -2366,6 +2654,128 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     });
   };
 
+  const addClientPortalAsset: OpsContextValue['addClientPortalAsset'] = async (input) => {
+    const cleanName = input.name.trim();
+    if (!cleanName) {
+      throw new Error('Please enter an equipment name.');
+    }
+
+    // Preview mode when technician is testing the Client Portal UI
+    if (previewClientPortalId && !isClientPortalUserRef.current) {
+      const actorLabel = authUser?.displayName || 'Client Portal Preview';
+      await saveAsset({
+        assetTag: '',
+        clientId: input.clientId,
+        name: cleanName,
+        category: input.category,
+        manufacturer: '',
+        model: '',
+        serialNumber: '',
+        location: input.location.trim(),
+        stationName: input.stationName.trim(),
+        stationId: '',
+        modelId: '',
+        parentAssetId: '',
+        purchaseDate: '',
+        installDate: '',
+        warrantyExpiry: '',
+        operatingSystem: '',
+        softwareVersion: '',
+        firmwareVersion: '',
+        ipAddress: '',
+        macAddress: '',
+        specs: '',
+        status: 'Operational',
+        notes: `Added via Client Portal Preview (${actorLabel}).`,
+        photos: [],
+        archived: false,
+      });
+      return;
+    }
+
+    const user = firebaseUserRef.current;
+    if (!user || !user.emailVerified) {
+      throw new Error('Please sign in with Google to manage equipment.');
+    }
+    const invite = portalInvitesRef.current.find(
+      (i) => i.active && i.clientId === input.clientId
+    );
+    const portalSite = portalSitesRef.current[input.clientId];
+    if (!invite || !portalSite) {
+      throw new Error('Site directory is still loading. Please try again in a moment.');
+    }
+
+    const addedSummary = await submitClientPortalAssetAdd({
+      user,
+      invite,
+      portalSite,
+      name: cleanName,
+      category: input.category,
+      stationName: input.stationName,
+      location: input.location,
+    });
+
+    setPortalSitesByClient((prev) => {
+      const existing = prev[input.clientId];
+      if (!existing) return prev;
+      if (existing.assets.some((a) => a.id === addedSummary.id)) return prev;
+      return {
+        ...prev,
+        [input.clientId]: {
+          ...existing,
+          assets: [...existing.assets, addedSummary],
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  };
+
+  const removeClientPortalAsset: OpsContextValue['removeClientPortalAsset'] = async (input) => {
+    // Preview mode when technician is testing the Client Portal UI
+    if (previewClientPortalId && !isClientPortalUserRef.current) {
+      const target = dbRef.current.assets.find(
+        (a) => a.id === input.assetId && a.clientId === input.clientId && !a.archived
+      );
+      if (!target) return;
+      await toggleArchiveAsset(target.id);
+      return;
+    }
+
+    const user = firebaseUserRef.current;
+    if (!user || !user.emailVerified) {
+      throw new Error('Please sign in with Google to manage equipment.');
+    }
+    const invite = portalInvitesRef.current.find(
+      (i) => i.active && i.clientId === input.clientId
+    );
+    const portalSite = portalSitesRef.current[input.clientId];
+    if (!invite || !portalSite) {
+      throw new Error('Site directory is still loading. Please try again in a moment.');
+    }
+    const targetAsset = portalSite.assets.find((a) => a.id === input.assetId);
+    if (!targetAsset) return;
+
+    await submitClientPortalAssetRemove({
+      user,
+      invite,
+      portalSite,
+      asset: targetAsset,
+    });
+
+    setPortalSitesByClient((prev) => {
+      const existing = prev[input.clientId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [input.clientId]: {
+          ...existing,
+          assets: existing.assets.filter((a) => a.id !== input.assetId),
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  };
+
   const resetWorkspace = async () => {
     const seed = createInitialSeedData();
     await saveEntireDatabase(seed);
@@ -2412,6 +2822,10 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         signInWithGoogle,
         signOutFromCloud,
         syncNow,
+        isPortalLinkMode,
+        portalLinkClientId,
+        portalAccessChecking,
+        exitPortalLinkMode,
         isClientPortalUser,
         portalInvites,
         portalSitesByClient,
@@ -2423,6 +2837,8 @@ export const OpsProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         inviteClientPortalUser,
         revokeClientPortalInvite,
         submitClientPortalIssue,
+        addClientPortalAsset,
+        removeClientPortalAsset,
         navigateToAsset,
         navigateToIncident,
         navigateToWorkOrder,

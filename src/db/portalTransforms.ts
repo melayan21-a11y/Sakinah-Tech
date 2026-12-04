@@ -1,20 +1,50 @@
-import type {
-  AppSettings,
-  Asset,
-  AttachmentRef,
-  Client,
-  Incident,
-  IncidentStatus,
-  PortalAssetSummary,
-  PortalSite,
-  PortalTicket,
-  PortalTicketTimelineEntry,
+import {
+  ASSET_CATEGORIES,
+  type AppSettings,
+  type Asset,
+  type AssetCategory,
+  type AssetStatus,
+  type AttachmentRef,
+  type Client,
+  type Incident,
+  type IncidentStatus,
+  type PortalAssetAction,
+  type PortalAssetActionType,
+  type PortalAssetSummary,
+  type PortalSite,
+  type PortalTicket,
+  type PortalTicketTimelineEntry,
 } from '../types/ops';
 import {createUuid} from '../utils/idGenerator';
 import {MAX_FIRESTORE_DOC_BYTES, sanitizeFirestoreId} from './firestoreSanitizer';
 
 export function normalizePortalEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+export function buildClientPortalShareUrl(
+  origin: string,
+  pathname: string,
+  clientId?: string
+): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const cleanPath = pathname || '/';
+  const param = clientId && clientId.trim() ? clientId.trim() : '1';
+  return `${cleanOrigin}${cleanPath}?portal=${encodeURIComponent(param)}`;
+}
+
+export function parsePortalClientParam(search: string): {
+  isPortalMode: boolean;
+  preferredClientId: string;
+} {
+  const params = new URLSearchParams(search || '');
+  if (!params.has('portal')) {
+    return {isPortalMode: false, preferredClientId: ''};
+  }
+  const raw = (params.get('portal') || '').trim();
+  const preferredClientId =
+    !raw || raw === '1' || raw.toLowerCase() === 'true' ? '' : raw;
+  return {isPortalMode: true, preferredClientId};
 }
 
 export function isValidEmailAddress(email: string): boolean {
@@ -86,6 +116,118 @@ export function buildPortalAssetSummaries(assets: Asset[], clientId: string): Po
       stationName: clampStr(a.stationName, 200),
       status: a.status,
     }));
+}
+
+export function buildPortalAssetSummaryInput(params: {
+  id?: string;
+  readableId?: string;
+  name: string;
+  category: string;
+  location?: string;
+  stationName?: string;
+  status?: AssetStatus;
+}): PortalAssetSummary {
+  const validStatus: AssetStatus =
+    params.status &&
+    ['Operational', 'Degraded', 'Offline', 'Under Maintenance', 'Retired', 'Unknown'].includes(
+      params.status
+    )
+      ? params.status
+      : 'Operational';
+  return {
+    id: sanitizeFirestoreId(params.id || createUuid(), 'asset'),
+    readableId: clampNonEmpty(params.readableId || 'CLIENT-NEW', 32, 'CLIENT-NEW'),
+    name: clampNonEmpty(params.name.trim(), 240, 'Equipment'),
+    category: clampNonEmpty(params.category.trim(), 80, 'Other Equipment'),
+    location: clampStr((params.location || '').trim(), 240),
+    stationName: clampStr((params.stationName || '').trim(), 200),
+    status: validStatus,
+  };
+}
+
+export function buildPortalAssetActionPayload(params: {
+  id?: string;
+  ownerId: string;
+  clientId: string;
+  authorizedEmails: string[];
+  action: PortalAssetActionType;
+  assetSummary: PortalAssetSummary;
+  actorName: string;
+  actorEmail: string;
+  actorUid: string;
+}): Omit<PortalAssetAction, 'createdAt' | 'updatedAt'> {
+  const safeId = sanitizeFirestoreId(params.id || createUuid(), 'act');
+  const safeOwnerId = sanitizeFirestoreId(params.ownerId, 'owner');
+  const safeClientId = sanitizeFirestoreId(params.clientId, 'client');
+  const summary = buildPortalAssetSummaryInput(params.assetSummary);
+  const emails = Array.from(
+    new Set(params.authorizedEmails.map(normalizePortalEmail).filter(isValidEmailAddress))
+  ).slice(0, 20);
+
+  return {
+    id: safeId,
+    ownerId: safeOwnerId,
+    clientId: safeClientId,
+    authorizedEmails: emails,
+    action: params.action,
+    assetId: summary.id,
+    assetSummary: summary,
+    actorName: clampStr(params.actorName.trim(), 200, 'Client Contact'),
+    actorEmail: clampStr(normalizePortalEmail(params.actorEmail), 320),
+    actorUid: clampStr(params.actorUid, 128),
+    processed: false,
+  };
+}
+
+export function convertPortalAssetActionToAsset(
+  action: PortalAssetAction,
+  overrides?: {readableId?: string; stationId?: string; stationName?: string}
+): Asset {
+  const now = new Date().toISOString();
+  const summary = action.assetSummary;
+  const matchedCategory = ASSET_CATEGORIES.find(
+    (c) => c.toLowerCase() === (summary.category || '').trim().toLowerCase()
+  );
+  const category: AssetCategory = matchedCategory || 'Other Equipment';
+  const readableId =
+    overrides?.readableId ||
+    (summary.readableId && summary.readableId !== 'CLIENT-NEW' ? summary.readableId : 'ASSET-0001');
+  const actorNote = action.actorName || action.actorEmail || 'Client Portal';
+
+  return {
+    id: summary.id || action.assetId,
+    readableId,
+    assetTag: '',
+    clientId: action.clientId,
+    name: clampNonEmpty(summary.name, 240, 'Equipment'),
+    category,
+    manufacturer: '',
+    model: '',
+    serialNumber: '',
+    location: clampStr(summary.location, 240),
+    stationName:
+      overrides?.stationName !== undefined
+        ? overrides.stationName
+        : clampStr(summary.stationName, 200),
+    stationId: overrides?.stationId || '',
+    modelId: '',
+    parentAssetId: '',
+    purchaseDate: '',
+    installDate: '',
+    warrantyExpiry: '',
+    operatingSystem: '',
+    softwareVersion: '',
+    firmwareVersion: '',
+    ipAddress: '',
+    macAddress: '',
+    specs: '',
+    status: summary.status || 'Operational',
+    notes: `Added via Client Portal by ${actorNote}.`,
+    photos: [],
+    archived: false,
+    createdAt: action.createdAt || now,
+    updatedAt: action.updatedAt || now,
+  };
 }
 
 export function buildPortalSitePayload(params: {

@@ -605,6 +605,41 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PortalAssetActionRecord": {
+      "title": "PortalAssetActionRecord",
+      "description": "Client-initiated add or remove equipment action synced from the Client Portal to the technician workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "authorizedEmails": { "type": "array" },
+        "action": { "type": "string", "enum": ["add", "remove"] },
+        "assetId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "assetSummary": { "type": "object" },
+        "actorName": { "type": "string", "maxLength": 200 },
+        "actorEmail": { "type": "string", "maxLength": 320 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "processed": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "clientId",
+        "authorizedEmails",
+        "action",
+        "assetId",
+        "assetSummary",
+        "actorName",
+        "actorEmail",
+        "actorUid",
+        "processed",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -667,6 +702,10 @@
     "/portalTickets/{ticketId}": {
       "schema": { "$ref": "#/entities/PortalTicketRecord" },
       "description": "Client-reported issues and sanitized status updates shared with the technician."
+    },
+    "/portalAssetActions/{actionId}": {
+      "schema": { "$ref": "#/entities/PortalAssetActionRecord" },
+      "description": "Client-initiated equipment additions and removals queued for technician workspace sync."
     }
   }
 }

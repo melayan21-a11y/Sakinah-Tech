@@ -7,6 +7,8 @@ import {
   ChevronUp,
   Cpu,
   Eye,
+  Loader2,
+  LogIn,
   LogOut,
   Mail,
   MapPin,
@@ -14,8 +16,10 @@ import {
   Phone,
   Plus,
   Search,
+  ShieldCheck,
   Sun,
   Ticket,
+  Trash2,
   X,
 } from 'lucide-react';
 import {SakinahMark} from '../components/SakinahLogo';
@@ -26,6 +30,8 @@ import {
   buildPortalTicketPayload,
 } from '../db/portalSync';
 import {
+  ASSET_CATEGORIES,
+  type AssetCategory,
   type AttachmentRef,
   type IncidentSeverity,
   type PortalAssetSummary,
@@ -70,6 +76,8 @@ export const ClientPortalView: React.FC = () => {
     previewClientPortalId,
     setPreviewClientPortalId,
     submitClientPortalIssue,
+    addClientPortalAsset,
+    removeClientPortalAsset,
   } = useOps();
 
   const isPreview = Boolean(previewClientPortalId) && !isClientPortalUser;
@@ -99,6 +107,19 @@ export const ClientPortalView: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitSuccess, setSubmitSuccess] = useState('');
+
+  // Add / Remove Equipment state
+  const [showAddAssetModal, setShowAddAssetModal] = useState(false);
+  const [newAssetName, setNewAssetName] = useState('');
+  const [newAssetCategory, setNewAssetCategory] = useState<AssetCategory>('Gaming PCs');
+  const [newAssetStationChoice, setNewAssetStationChoice] = useState('__NONE__');
+  const [newAssetCustomStation, setNewAssetCustomStation] = useState('');
+  const [newAssetLocation, setNewAssetLocation] = useState('');
+  const [savingAsset, setSavingAsset] = useState(false);
+  const [assetFormError, setAssetFormError] = useState('');
+  const [confirmRemoveAssetId, setConfirmRemoveAssetId] = useState<string | null>(null);
+  const [removingAssetId, setRemovingAssetId] = useState<string | null>(null);
+  const [equipmentError, setEquipmentError] = useState('');
 
   const availableSites = useMemo(() => {
     if (isPreview) {
@@ -366,6 +387,86 @@ export const ClientPortalView: React.FC = () => {
     }
   };
 
+  const openAddAssetForm = (prefillStationLabel = '') => {
+    setNewAssetName('');
+    setNewAssetCategory('Gaming PCs');
+    setNewAssetStationChoice(prefillStationLabel || '__NONE__');
+    setNewAssetCustomStation('');
+    setNewAssetLocation('');
+    setAssetFormError('');
+    setEquipmentError('');
+    setShowAddAssetModal(true);
+  };
+
+  const handleAddAssetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newAssetName.trim();
+    if (!cleanName) {
+      setAssetFormError('Please enter a name for the equipment.');
+      return;
+    }
+    if (!effectiveClientId) {
+      setAssetFormError('No location selected.');
+      return;
+    }
+    let resolvedStationName = '';
+    if (newAssetStationChoice === '__NEW__') {
+      resolvedStationName = newAssetCustomStation.trim();
+      if (!resolvedStationName) {
+        setAssetFormError('Please enter a name for the new station or area.');
+        return;
+      }
+    } else if (newAssetStationChoice !== '__NONE__') {
+      resolvedStationName = newAssetStationChoice;
+    }
+
+    setSavingAsset(true);
+    setAssetFormError('');
+    try {
+      await addClientPortalAsset({
+        clientId: effectiveClientId,
+        name: cleanName,
+        category: newAssetCategory,
+        stationName: resolvedStationName,
+        location: newAssetLocation.trim(),
+      });
+      setShowAddAssetModal(false);
+      setTab('equipment');
+      setEquipmentStationFilter('ALL');
+      setAssetSearch('');
+      setConfirmRemoveAssetId(null);
+      setSubmitSuccess(`${cleanName} added to ${siteTitle}.`);
+      setTimeout(() => setSubmitSuccess(''), 4000);
+    } catch (err) {
+      setAssetFormError(
+        err instanceof Error ? err.message : 'Unable to add equipment. Please try again.'
+      );
+    } finally {
+      setSavingAsset(false);
+    }
+  };
+
+  const handleConfirmRemoveAsset = async (asset: PortalAssetSummary) => {
+    if (!effectiveClientId) return;
+    setRemovingAssetId(asset.id);
+    setEquipmentError('');
+    try {
+      await removeClientPortalAsset({
+        clientId: effectiveClientId,
+        assetId: asset.id,
+      });
+      setConfirmRemoveAssetId(null);
+      setSubmitSuccess(`${asset.name} removed from ${siteTitle}.`);
+      setTimeout(() => setSubmitSuccess(''), 4000);
+    } catch (err) {
+      setEquipmentError(
+        err instanceof Error ? err.message : 'Unable to remove equipment. Please try again.'
+      );
+    } finally {
+      setRemovingAssetId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-app-bg text-app-text">
       {isPreview && (
@@ -455,6 +556,15 @@ export const ClientPortalView: React.FC = () => {
                 ))}
               </select>
             )}
+
+            <button
+              type="button"
+              onClick={() => openAddAssetForm('')}
+              className="hidden sm:inline-flex min-h-[36px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Equipment</span>
+            </button>
 
             <button
               type="button"
@@ -626,9 +736,14 @@ export const ClientPortalView: React.FC = () => {
               className="p-4 sm:p-5 border-l border-app-border sm:border-l-0 text-left hover:bg-app-surface-2/40 transition-colors"
             >
               <p className="font-kicker text-app-soft">Equipment</p>
-              <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums mt-2 tracking-tight text-app-info">
-                {summaryCounts.equipment}
-              </p>
+              <div className="flex items-baseline justify-between gap-2 mt-2">
+                <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-app-info">
+                  {summaryCounts.equipment}
+                </p>
+                <span className="text-[11px] font-semibold text-app-accent-text whitespace-nowrap">
+                  Add / Remove →
+                </span>
+              </div>
             </button>
           </div>
         </div>
@@ -857,12 +972,14 @@ export const ClientPortalView: React.FC = () => {
         ) : (
           /* ---------------- EQUIPMENT TAB (GROUPED BY STATION) ---------------- */
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div
-                className={`relative ${
-                  stationGroups.stationsList.length > 0 ? 'sm:col-span-8' : 'sm:col-span-12'
-                }`}
-              >
+            {equipmentError && (
+              <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-500">
+                {equipmentError}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-app-soft absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -879,7 +996,7 @@ export const ClientPortalView: React.FC = () => {
                   value={equipmentStationFilter}
                   onChange={(e) => setEquipmentStationFilter(e.target.value)}
                   aria-label="Filter equipment by station"
-                  className="sm:col-span-4 min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface text-sm"
+                  className="sm:w-56 min-h-[40px] px-3 rounded-lg border border-app-border bg-app-surface text-sm"
                 >
                   <option value="ALL">All Areas ({siteAssets.length})</option>
                   {stationGroups.stationsList.map((grp) => (
@@ -894,6 +1011,15 @@ export const ClientPortalView: React.FC = () => {
                   )}
                 </select>
               )}
+
+              <button
+                type="button"
+                onClick={() => openAddAssetForm('')}
+                className="min-h-[40px] px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Equipment</span>
+              </button>
             </div>
 
             {filteredEquipmentGroups.totalMatches === 0 ? (
@@ -903,14 +1029,23 @@ export const ClientPortalView: React.FC = () => {
                     ? 'No equipment listed for this location yet.'
                     : 'No equipment matches your search.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => openReportForm('', '')}
-                  className="min-h-[38px] px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Report General Issue</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAddAssetForm('')}
+                    className="min-h-[38px] px-4 rounded-lg bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Equipment</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openReportForm('', '')}
+                    className="min-h-[38px] px-4 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <span>Report General Issue</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="space-y-4">
@@ -931,41 +1066,91 @@ export const ClientPortalView: React.FC = () => {
                             </p>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => openReportForm('', grp.key)}
-                          className="min-h-[34px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
-                        >
-                          Report Area Issue
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openAddAssetForm(grp.label)}
+                            aria-label={`Add equipment to ${grp.label}`}
+                            className="min-h-[34px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openReportForm('', grp.key)}
+                            className="min-h-[34px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            Report Area Issue
+                          </button>
+                        </div>
                       </div>
 
                       <div className="divide-y divide-app-border">
-                        {grp.assets.map((asset) => (
-                          <div
-                            key={asset.id}
-                            className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0 space-y-0.5">
-                              <p className="text-sm font-semibold truncate">{asset.name}</p>
-                              <p className="text-xs text-app-soft truncate">
-                                {asset.category}
-                                {asset.location ? ` · ${asset.location}` : ''} ·{' '}
-                                <span className="font-mono-tabular">{asset.readableId}</span>
-                              </p>
+                        {grp.assets.map((asset) => {
+                          const isConfirming = confirmRemoveAssetId === asset.id;
+                          const isRemoving = removingAssetId === asset.id;
+                          return (
+                            <div
+                              key={asset.id}
+                              className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="text-sm font-semibold truncate">{asset.name}</p>
+                                <p className="text-xs text-app-soft truncate">
+                                  {asset.category}
+                                  {asset.location ? ` · ${asset.location}` : ''} ·{' '}
+                                  <span className="font-mono-tabular">{asset.readableId}</span>
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+                                {isConfirming ? (
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-semibold text-rose-500">
+                                      Remove item?
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={isRemoving}
+                                      onClick={() => void handleConfirmRemoveAsset(asset)}
+                                      className="min-h-[34px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                                    >
+                                      {isRemoving ? 'Removing…' : 'Confirm'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isRemoving}
+                                      onClick={() => setConfirmRemoveAssetId(null)}
+                                      className="min-h-[34px] px-2.5 rounded-lg border border-app-border bg-app-surface text-xs font-semibold whitespace-nowrap"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <StatusLabel status={asset.status} />
+                                    <button
+                                      type="button"
+                                      onClick={() => openReportForm(asset.id)}
+                                      className="min-h-[36px] px-3 rounded-lg border border-app-accent/40 bg-app-accent/10 text-app-accent-text text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-app-accent/15 transition-colors"
+                                    >
+                                      Report Issue
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove ${asset.name}`}
+                                      onClick={() => setConfirmRemoveAssetId(asset.id)}
+                                      className="min-h-[36px] px-2.5 rounded-lg border border-app-border bg-app-surface hover:border-rose-500/40 hover:text-rose-500 text-app-soft text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>Remove</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </div>
-                            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                              <StatusLabel status={asset.status} />
-                              <button
-                                type="button"
-                                onClick={() => openReportForm(asset.id)}
-                                className="min-h-[36px] px-3 rounded-lg border border-app-accent/40 bg-app-accent/10 text-app-accent-text text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-app-accent/15 transition-colors"
-                              >
-                                Report Issue
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </section>
                   );
@@ -983,41 +1168,91 @@ export const ClientPortalView: React.FC = () => {
                           {filteredEquipmentGroups.other.length === 1 ? 'item' : 'items'}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => openReportForm('', 'UNASSIGNED')}
-                        className="min-h-[34px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
-                      >
-                        Report General Issue
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openAddAssetForm('')}
+                          aria-label="Add facility-wide equipment"
+                          className="min-h-[34px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openReportForm('', 'UNASSIGNED')}
+                          className="min-h-[34px] px-3 rounded-lg border border-app-border bg-app-surface hover:border-app-accent text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          Report General Issue
+                        </button>
+                      </div>
                     </div>
 
                     <div className="divide-y divide-app-border">
-                      {filteredEquipmentGroups.other.map((asset) => (
-                        <div
-                          key={asset.id}
-                          className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <p className="text-sm font-semibold truncate">{asset.name}</p>
-                            <p className="text-xs text-app-soft truncate">
-                              {asset.category}
-                              {asset.location ? ` · ${asset.location}` : ''} ·{' '}
-                              <span className="font-mono-tabular">{asset.readableId}</span>
-                            </p>
+                      {filteredEquipmentGroups.other.map((asset) => {
+                        const isConfirming = confirmRemoveAssetId === asset.id;
+                        const isRemoving = removingAssetId === asset.id;
+                        return (
+                          <div
+                            key={asset.id}
+                            className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="text-sm font-semibold truncate">{asset.name}</p>
+                              <p className="text-xs text-app-soft truncate">
+                                {asset.category}
+                                {asset.location ? ` · ${asset.location}` : ''} ·{' '}
+                                <span className="font-mono-tabular">{asset.readableId}</span>
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+                              {isConfirming ? (
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-semibold text-rose-500">
+                                    Remove item?
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isRemoving}
+                                    onClick={() => void handleConfirmRemoveAsset(asset)}
+                                    className="min-h-[34px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                                  >
+                                    {isRemoving ? 'Removing…' : 'Confirm'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isRemoving}
+                                    onClick={() => setConfirmRemoveAssetId(null)}
+                                    className="min-h-[34px] px-2.5 rounded-lg border border-app-border bg-app-surface text-xs font-semibold whitespace-nowrap"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <StatusLabel status={asset.status} />
+                                  <button
+                                    type="button"
+                                    onClick={() => openReportForm(asset.id)}
+                                    className="min-h-[36px] px-3 rounded-lg border border-app-accent/40 bg-app-accent/10 text-app-accent-text text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-app-accent/15 transition-colors"
+                                  >
+                                    Report Issue
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${asset.name}`}
+                                    onClick={() => setConfirmRemoveAssetId(asset.id)}
+                                    className="min-h-[36px] px-2.5 rounded-lg border border-app-border bg-app-surface hover:border-rose-500/40 hover:text-rose-500 text-app-soft text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Remove</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                            <StatusLabel status={asset.status} />
-                            <button
-                              type="button"
-                              onClick={() => openReportForm(asset.id)}
-                              className="min-h-[36px] px-3 rounded-lg border border-app-accent/40 bg-app-accent/10 text-app-accent-text text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-app-accent/15 transition-colors"
-                            >
-                              Report Issue
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
                 )}
@@ -1339,6 +1574,294 @@ export const ClientPortalView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Client-Friendly Add Equipment Modal */}
+      {showAddAssetModal && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md sm:p-4">
+          <div className="w-full sm:max-w-lg max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-app-surface border border-app-border flex flex-col overflow-hidden shadow-2xl">
+            <div className="shrink-0 px-5 py-3.5 border-b border-app-border bg-app-surface-2/40 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold truncate">Add Equipment</h2>
+                <p className="text-xs text-app-soft truncate">{siteTitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddAssetModal(false)}
+                aria-label="Close add equipment form"
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-app-soft hover:text-app-text hover:bg-app-surface-2 shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              id="portal-add-asset-form"
+              onSubmit={handleAddAssetSubmit}
+              className="flex-1 overflow-y-auto p-5 space-y-4"
+            >
+              {assetFormError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500">
+                  {assetFormError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Equipment Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={newAssetName}
+                  onChange={(e) => setNewAssetName(e.target.value)}
+                  placeholder="e.g. Bay 3 Headset or Spare Racing Wheel"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Category *</label>
+                  <select
+                    aria-label="Equipment category"
+                    value={newAssetCategory}
+                    onChange={(e) => setNewAssetCategory(e.target.value as AssetCategory)}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                  >
+                    {ASSET_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Station / Area</label>
+                  <select
+                    aria-label="Equipment station or area"
+                    value={newAssetStationChoice}
+                    onChange={(e) => setNewAssetStationChoice(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                  >
+                    <option value="__NONE__">General / Facility-Wide</option>
+                    {stationGroups.stationsList.map((grp) => (
+                      <option key={grp.key} value={grp.label}>
+                        {grp.label}
+                      </option>
+                    ))}
+                    <option value="__NEW__">+ New Station / Area...</option>
+                  </select>
+                </div>
+              </div>
+
+              {newAssetStationChoice === '__NEW__' && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    New Station / Area Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newAssetCustomStation}
+                    onChange={(e) => setNewAssetCustomStation(e.target.value)}
+                    placeholder="e.g. Sim Bay 4 or VR Arena West"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Floor / Bay Location (optional)
+                </label>
+                <input
+                  type="text"
+                  value={newAssetLocation}
+                  onChange={(e) => setNewAssetLocation(e.target.value)}
+                  placeholder="e.g. Main Floor, North Wall"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-app-border bg-app-bg text-sm"
+                />
+              </div>
+            </form>
+
+            <div className="shrink-0 px-5 py-3.5 border-t border-app-border bg-app-surface flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingAsset}
+                onClick={() => setShowAddAssetModal(false)}
+                className="min-h-[44px] px-4 rounded-xl border border-app-border text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="portal-add-asset-form"
+                disabled={savingAsset}
+                className="min-h-[44px] px-5 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold disabled:opacity-60"
+              >
+                {savingAsset ? 'Adding…' : 'Add Equipment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const ClientPortalAuthGate: React.FC = () => {
+  const {
+    db,
+    authReady,
+    authUser,
+    portalAccessChecking,
+    syncError,
+    signInWithGoogle,
+    signOutFromCloud,
+    updateSettings,
+    exitPortalLinkMode,
+  } = useOps();
+  const [signingIn, setSigningIn] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    setSigningIn(true);
+    try {
+      await signInWithGoogle();
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSwitchAccount = async () => {
+    setSigningIn(true);
+    try {
+      await signOutFromCloud();
+      await signInWithGoogle();
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-app-bg text-app-text">
+      <header className="border-b border-app-border bg-app-bg/85 backdrop-blur-xl">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <SakinahMark size={34} className="rounded-[10px] shrink-0 ring-1 ring-app-border" />
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold tracking-tight truncate">Sakinah Tech</p>
+              <p className="font-kicker text-app-soft truncate">Client Support Portal</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              updateSettings({theme: db.settings.theme === 'dark' ? 'light' : 'dark'})
+            }
+            aria-label="Toggle theme"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-app-border bg-app-surface hover:bg-app-surface-2 transition-colors"
+          >
+            {db.settings.theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-app-accent-text" />
+            ) : (
+              <Moon className="w-4 h-4 text-app-muted" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-md ops-panel p-6 sm:p-8 space-y-5">
+          {!authReady || portalAccessChecking ? (
+            <div className="py-6 text-center space-y-3">
+              <Loader2 className="w-7 h-7 animate-spin text-app-accent-text mx-auto" />
+              <p className="text-sm font-semibold">Checking portal access…</p>
+              <p className="text-xs text-app-soft">
+                Verifying your Google invitation with the support site.
+              </p>
+            </div>
+          ) : !authUser ? (
+            <>
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-app-accent-text">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Client Support Portal</span>
+                </div>
+                <h1 className="text-xl font-bold tracking-tight">Sign in to view your site</h1>
+                <p className="text-sm text-app-soft">
+                  Sign in with the Google email invited by your support provider to view equipment,
+                  add or remove devices, and report issues.
+                </p>
+              </div>
+
+              {syncError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500">
+                  {syncError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={() => void handleGoogleSignIn()}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+              >
+                {signingIn ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <LogIn className="w-4 h-4" />
+                )}
+                <span>{signingIn ? 'Signing in…' : 'Sign in with Google'}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-app-accent-text">Portal Access Required</p>
+                <h1 className="text-lg font-bold tracking-tight">No invitation found for this email</h1>
+                <p className="text-sm text-app-soft">
+                  You are signed in as{' '}
+                  <span className="font-semibold text-app-text">{authUser.email}</span>, which
+                  does not have an active client portal invitation yet.
+                </p>
+                <p className="text-xs text-app-soft">
+                  Ask your support provider to invite this exact Google email under Clients → Client
+                  Portal Access, or switch to the Google account that was invited.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => void handleSwitchAccount()}
+                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-app-accent hover:bg-app-accent-hover text-app-accent-fg text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Switch Google Account</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => void signOutFromCloud()}
+                  className="min-h-[44px] px-4 rounded-xl border border-app-border text-sm font-semibold"
+                >
+                  Sign Out
+                </button>
+              </div>
+
+              <div className="pt-3 border-t border-app-border text-center">
+                <button
+                  type="button"
+                  onClick={exitPortalLinkMode}
+                  className="text-xs text-app-soft hover:text-app-text underline"
+                >
+                  Workspace owner? Open Technician Dashboard
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
     </div>
   );
 };
